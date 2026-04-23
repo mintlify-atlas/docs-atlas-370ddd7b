@@ -1,0 +1,141 @@
+---
+title: "Get a property by ID — GET /api/v1/properties/{id}"
+description: "Retrieve full property details including images, consults count, description, and creator info. Viewing a property records a consultation."
+---
+
+Returns the complete details for a single property, including all images and creator information. Every successful request from an authenticated user **automatically records a `PropertyConsult` entry** in the database, incrementing the property's view count. This side-effect is intentional and cannot be suppressed.
+
+<Warning>
+  Fetching this endpoint records a consultation for the authenticated user. Each call from an authenticated user increments `consultsCount` for the property. Avoid calling this endpoint in automated loops unless consultation recording is intentional.
+</Warning>
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the property to retrieve.
+</ParamField>
+
+## Response
+
+Returns `200 OK` with a `PropertyResponse` object on success, or `404 Not Found` if no property with the given ID exists.
+
+<ResponseField name="id" type="string" required>
+  Unique identifier (UUID) of the property.
+</ResponseField>
+
+<ResponseField name="code" type="string" required>
+  Unique human-readable property code (e.g. `P0001`). Max 12 characters.
+</ResponseField>
+
+<ResponseField name="title" type="string" required>
+  Display title of the property. Max 120 characters.
+</ResponseField>
+
+<ResponseField name="description" type="string">
+  Detailed description of the property. `null` if not provided. Max 1000 characters.
+</ResponseField>
+
+<ResponseField name="address" type="string" required>
+  Full street address of the property.
+</ResponseField>
+
+<ResponseField name="district" type="string" required>
+  District where the property is located.
+</ResponseField>
+
+<ResponseField name="province" type="string" required>
+  Province where the property is located.
+</ResponseField>
+
+<ResponseField name="type" type="number" required>
+  Property type enum value: `1` = Casa, `2` = Departamento, `3` = Terreno, `4` = Oficina, `99` = Otro.
+</ResponseField>
+
+<ResponseField name="areaM2" type="number" required>
+  Area of the property in square meters.
+</ResponseField>
+
+<ResponseField name="price" type="number" required>
+  Listed price of the property.
+</ResponseField>
+
+<ResponseField name="currency" type="number" required>
+  Currency enum value: `1` = PEN (Peruvian sol), `2` = USD (US dollar).
+</ResponseField>
+
+<ResponseField name="createdBy" type="string" required>
+  Name or identifier of the user who created the listing.
+</ResponseField>
+
+<ResponseField name="createdAtUtc" type="string" required>
+  ISO 8601 timestamp of when the property was created, in UTC.
+</ResponseField>
+
+<ResponseField name="images" type="object[]" required>
+  Array of images associated with the property.
+  <Expandable title="PropertyImageResponse properties">
+    <ResponseField name="id" type="number" required>
+      Unique identifier of the image record.
+    </ResponseField>
+    <ResponseField name="url" type="string" required>
+      Publicly accessible URL of the image.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="consultsCount" type="number" required>
+  Total number of times this property has been viewed by authenticated users, including the current request.
+</ResponseField>
+
+<Note>
+  The `consultsCount` value in the response reflects the count **after** the current request has been recorded. The consultation is written to the database before the response is returned.
+</Note>
+
+<RequestExample>
+
+```bash cURL
+curl --request GET \
+  --url "https://api.urbania360.com/api/v1/properties/3fa85f64-5717-4562-b3fc-2c963f66afa6" \
+  --header "Authorization: Bearer YOUR_TOKEN"
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "code": "P0001",
+  "title": "Departamento moderno en Miraflores",
+  "description": "Amplio departamento de 3 dormitorios con vista al mar, acabados de lujo y estacionamiento doble.",
+  "address": "Av. Larco 1234, Miraflores",
+  "district": "Miraflores",
+  "province": "Lima",
+  "type": 2,
+  "areaM2": 120.50,
+  "price": 250000.00,
+  "currency": 2,
+  "createdBy": "Carlos Quispe",
+  "createdAtUtc": "2025-03-15T14:22:00Z",
+  "images": [
+    {
+      "id": 1,
+      "url": "https://cdn.urbania360.com/images/prop-001-main.jpg"
+    },
+    {
+      "id": 2,
+      "url": "https://cdn.urbania360.com/images/prop-001-sala.jpg"
+    }
+  ],
+  "consultsCount": 15
+}
+```
+
+```json 404
+{
+  "message": "Propiedad no encontrada"
+}
+```
+
+</ResponseExample>

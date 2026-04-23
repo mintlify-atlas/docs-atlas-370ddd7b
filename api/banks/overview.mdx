@@ -1,0 +1,242 @@
+---
+title: "Banks API — manage the bank rate catalog"
+description: "CRUD endpoints for the bank catalog. Banks store TEA and TNA annual rates used by loan simulations. Only Admins can create, update, or delete banks."
+---
+
+The Banks API manages the catalog of financial institutions whose annual interest rates can be referenced when creating loan simulations. Each bank record holds an effective annual rate (TEA) and a nominal annual rate (TNA). When a simulation is linked to a bank, the bank's stored rate automatically overrides any manually entered rate.
+
+All authenticated users (Admin, Agent, User) can read bank records. Write operations — create, update, and delete — are restricted to the **Admin** role.
+
+---
+
+## GET /api/v1/banks
+
+Returns the full list of banks ordered alphabetically by name.
+
+<Note>
+  No pagination is applied. The response is a flat array of all bank records.
+</Note>
+
+```bash
+curl --request GET \
+  --url https://api.urbania360.com/api/v1/banks \
+  --header 'Authorization: Bearer <token>'
+```
+
+**Response — 200 OK**
+
+```json
+[
+  {
+    "id": 1,
+    "name": "BBVA",
+    "description": "BBVA Continental Peru",
+    "annualRateTea": 0.0790,
+    "annualRateTna": 0.0760,
+    "effectiveFrom": "2026-01-01T00:00:00Z"
+  },
+  {
+    "id": 2,
+    "name": "BCP",
+    "description": null,
+    "annualRateTea": 0.0850,
+    "annualRateTna": 0.0817,
+    "effectiveFrom": "2026-01-01T00:00:00Z"
+  }
+]
+```
+
+---
+
+## GET /api/v1/banks/{id}
+
+Returns a single bank by its integer ID.
+
+<ParamField path="id" type="integer" required>
+  Numeric ID of the bank.
+</ParamField>
+
+```bash
+curl --request GET \
+  --url https://api.urbania360.com/api/v1/banks/2 \
+  --header 'Authorization: Bearer <token>'
+```
+
+**Response — 200 OK**
+
+```json
+{
+  "id": 2,
+  "name": "BCP",
+  "description": null,
+  "annualRateTea": 0.0850,
+  "annualRateTna": 0.0817,
+  "effectiveFrom": "2026-01-01T00:00:00Z"
+}
+```
+
+**Error responses**
+
+| Status | Condition |
+|--------|-----------|
+| `404`  | No bank with the given ID exists. |
+
+---
+
+## POST /api/v1/banks
+
+Creates a new bank record. **Admin only.**
+
+<Note>
+  Bank names must be unique. Attempting to create a bank with a name that already exists returns `409 Conflict`.
+</Note>
+
+### Request body
+
+<ParamField body="name" type="string" required>
+  Unique display name of the bank. Maximum 100 characters.
+</ParamField>
+
+<ParamField body="description" type="string">
+  Optional description. Maximum 200 characters.
+</ParamField>
+
+<ParamField body="annualRateTea" type="number" required>
+  Annual effective rate as a decimal (e.g. `0.085` = 8.5%). Must be between `0.0001` and `0.5`.
+</ParamField>
+
+<ParamField body="annualRateTna" type="number" required>
+  Annual nominal rate as a decimal (e.g. `0.0817` = 8.17%). Must be between `0.0001` and `0.5`.
+</ParamField>
+
+<ParamField body="effectiveFrom" type="string">
+  ISO 8601 datetime from which the rates are effective. Defaults to the current UTC timestamp if omitted.
+</ParamField>
+
+```bash
+curl --request POST \
+  --url https://api.urbania360.com/api/v1/banks \
+  --header 'Authorization: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "name": "Interbank",
+    "description": "Interbank Peru",
+    "annualRateTea": 0.0820,
+    "annualRateTna": 0.0790,
+    "effectiveFrom": "2026-04-01T00:00:00Z"
+  }'
+```
+
+**Response — 201 Created**
+
+```json
+{
+  "id": 3,
+  "name": "Interbank",
+  "description": "Interbank Peru",
+  "annualRateTea": 0.0820,
+  "annualRateTna": 0.0790,
+  "effectiveFrom": "2026-04-01T00:00:00Z"
+}
+```
+
+**Error responses**
+
+| Status | Condition |
+|--------|-----------|
+| `400`  | Validation error in the request body. |
+| `403`  | Caller does not have the Admin role. |
+| `409`  | A bank with the same name already exists. |
+
+---
+
+## PUT /api/v1/banks/{id}
+
+Updates an existing bank record. **Admin only.** The same request body as `POST` is used — all fields must be provided.
+
+<ParamField path="id" type="integer" required>
+  Numeric ID of the bank to update.
+</ParamField>
+
+<Note>
+  `effectiveFrom` is only updated when a new value is explicitly provided. If omitted, the existing date is preserved.
+</Note>
+
+```bash
+curl --request PUT \
+  --url https://api.urbania360.com/api/v1/banks/3 \
+  --header 'Authorization: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "name": "Interbank",
+    "description": "Interbank Peru — updated rates",
+    "annualRateTea": 0.0835,
+    "annualRateTna": 0.0803,
+    "effectiveFrom": "2026-05-01T00:00:00Z"
+  }'
+```
+
+**Response — 200 OK**
+
+```json
+{
+  "id": 3,
+  "name": "Interbank",
+  "description": "Interbank Peru — updated rates",
+  "annualRateTea": 0.0835,
+  "annualRateTna": 0.0803,
+  "effectiveFrom": "2026-05-01T00:00:00Z"
+}
+```
+
+**Error responses**
+
+| Status | Condition |
+|--------|-----------|
+| `400`  | Validation error in the request body. |
+| `403`  | Caller does not have the Admin role. |
+| `404`  | No bank with the given ID exists. |
+| `409`  | Another bank with the requested name already exists. |
+
+---
+
+## DELETE /api/v1/banks/{id}
+
+Deletes a bank record. **Admin only.**
+
+<Warning>
+  A bank that has one or more associated loan simulations cannot be deleted. The API returns `409 Conflict` in this case. Remove or re-assign the simulations before attempting to delete the bank.
+</Warning>
+
+<ParamField path="id" type="integer" required>
+  Numeric ID of the bank to delete.
+</ParamField>
+
+```bash
+curl --request DELETE \
+  --url https://api.urbania360.com/api/v1/banks/3 \
+  --header 'Authorization: Bearer <token>'
+```
+
+**Response — 204 No Content**
+
+An empty body is returned on success.
+
+**Error responses**
+
+| Status | Condition |
+|--------|-----------|
+| `403`  | Caller does not have the Admin role. |
+| `404`  | No bank with the given ID exists. |
+| `409`  | Bank has associated loan simulations and cannot be deleted. |
+
+---
+
+## BankResponse fields
+
+<ResponseField name="id" type="integer">Auto-incremented numeric ID.</ResponseField>
+<ResponseField name="name" type="string">Unique display name of the bank.</ResponseField>
+<ResponseField name="description" type="string">Optional description, or `null`.</ResponseField>
+<ResponseField name="annualRateTea" type="number">Annual effective rate as a decimal.</ResponseField>
+<ResponseField name="annualRateTna" type="number">Annual nominal rate as a decimal.</ResponseField>
+<ResponseField name="effectiveFrom" type="string">UTC datetime from which the rates are effective, or `null`.</ResponseField>

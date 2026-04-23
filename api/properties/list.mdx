@@ -1,0 +1,119 @@
+---
+title: "List properties — GET /api/v1/properties"
+description: "Retrieve a paginated list of real estate properties with optional search by title, code, address, or district. Requires authentication."
+---
+
+Returns a paginated list of real estate properties. Results are ordered by creation date descending. Use the `search` parameter to filter across title, code, address, and district simultaneously. All authenticated users can call this endpoint.
+
+## Query parameters
+
+<ParamField query="search" type="string">
+  Case-insensitive substring search applied across `title`, `code`, `address`, and `district` fields simultaneously. Omit to return all properties.
+</ParamField>
+
+<ParamField query="page" type="number" default="1">
+  Page number (1-indexed) for pagination.
+</ParamField>
+
+<ParamField query="pageSize" type="number" default="10">
+  Number of results per page.
+</ParamField>
+
+## Response
+
+Returns a `200 OK` with a wrapper object containing a `data` array and a `pagination` object.
+
+### `data` — array of `PropertySummaryResponse`
+
+<ResponseField name="data" type="object[]">
+  <Expandable title="PropertySummaryResponse properties" defaultOpen={true}>
+    <ResponseField name="id" type="string" required>
+      Unique identifier (UUID) of the property.
+    </ResponseField>
+    <ResponseField name="code" type="string" required>
+      Unique human-readable property code (e.g. `P0001`). Max 12 characters.
+    </ResponseField>
+    <ResponseField name="title" type="string" required>
+      Display title of the property. Max 120 characters.
+    </ResponseField>
+    <ResponseField name="district" type="string" required>
+      District where the property is located.
+    </ResponseField>
+    <ResponseField name="type" type="number" required>
+      Property type enum value: `1` = Casa, `2` = Departamento, `3` = Terreno, `4` = Oficina, `99` = Otro.
+    </ResponseField>
+    <ResponseField name="price" type="number" required>
+      Listed price of the property.
+    </ResponseField>
+    <ResponseField name="currency" type="number" required>
+      Currency enum value: `1` = PEN (Peruvian sol), `2` = USD (US dollar).
+    </ResponseField>
+    <ResponseField name="thumbnailUrl" type="string">
+      URL of the first image associated with the property. `null` if no images exist.
+    </ResponseField>
+    <ResponseField name="consultsCount" type="number" required>
+      Total number of times this property has been viewed (consulted) by authenticated users.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### `pagination`
+
+<ResponseField name="pagination" type="object">
+  <Expandable title="Pagination properties" defaultOpen={true}>
+    <ResponseField name="page" type="number" required>
+      Current page number.
+    </ResponseField>
+    <ResponseField name="pageSize" type="number" required>
+      Number of items per page.
+    </ResponseField>
+    <ResponseField name="total" type="number" required>
+      Total number of matching records.
+    </ResponseField>
+    <ResponseField name="totalPages" type="number" required>
+      Total number of pages calculated as `ceil(total / pageSize)`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<Note>
+  All requests to this endpoint require a valid Bearer token. Include an `Authorization: Bearer <token>` header with every request.
+</Note>
+
+<RequestExample>
+
+```bash cURL
+curl --request GET \
+  --url "https://api.urbania360.com/api/v1/properties?search=miraflores&page=1&pageSize=10" \
+  --header "Authorization: Bearer YOUR_TOKEN"
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "data": [
+    {
+      "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+      "code": "P0001",
+      "title": "Departamento moderno en Miraflores",
+      "district": "Miraflores",
+      "type": 2,
+      "price": 250000.00,
+      "currency": 2,
+      "thumbnailUrl": "https://cdn.urbania360.com/images/prop-001-thumb.jpg",
+      "consultsCount": 14
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "pageSize": 10,
+    "total": 1,
+    "totalPages": 1
+  }
+}
+```
+
+</ResponseExample>

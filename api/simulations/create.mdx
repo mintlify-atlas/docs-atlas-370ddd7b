@@ -1,0 +1,328 @@
+---
+title: "Create a loan simulation — POST /api/v1/simulations"
+description: "Run a mortgage loan simulation using TEA or TNA rates with French amortization. Returns financial indicators and a full amortization schedule."
+---
+
+Submit a loan simulation request and receive calculated financial indicators — monthly payment, TEM, TCEA, VAN, TIR, total interest, total cost — along with a full period-by-period amortization schedule. The simulation is persisted and can be retrieved later by its ID.
+
+All authenticated roles (Admin, Agent, User) may create simulations. The simulation is always associated with an existing client. Linking a property or a bank is optional.
+
+<Note>
+  If `bankId` is provided, the bank's stored `annualRateTea` or `annualRateTna` is used automatically based on `rateType`. Any manually supplied `tea` or `tna` values in the request body are ignored.
+</Note>
+
+## Request body
+
+<ParamField body="clientId" type="string" required>
+  UUID of the client the simulation belongs to. The client must exist.
+</ParamField>
+
+<ParamField body="propertyId" type="string">
+  UUID of the property being considered. Optional — links the simulation to a property listing.
+</ParamField>
+
+<ParamField body="bankId" type="integer">
+  ID of the bank whose rates should be used. When provided, the bank's `annualRateTea` or `annualRateTna` overrides the manual `tea`/`tna` inputs depending on `rateType`.
+</ParamField>
+
+<ParamField body="principal" type="number" required>
+  Loan amount (positive decimal). Must be greater than zero.
+</ParamField>
+
+<ParamField body="currency" type="string" required>
+  Currency of the loan as integer. `1` = PEN (Peruvian soles), `2` = USD.
+</ParamField>
+
+<ParamField body="rateType" type="integer" required>
+  Rate type used for calculation. `1` = TEA (Effective Annual Rate), `2` = TNA (Nominal Annual Rate).
+</ParamField>
+
+<ParamField body="tea" type="number">
+  Annual effective rate as a decimal (e.g. `0.085` for 8.5%). Required when `rateType` is `1` and no `bankId` is provided. Must be between `0.0001` and `1`.
+</ParamField>
+
+<ParamField body="tna" type="number">
+  Annual nominal rate as a decimal (e.g. `0.0817` for 8.17%). Required when `rateType` is `2` and no `bankId` is provided. Must be between `0.0001` and `1`.
+</ParamField>
+
+<ParamField body="capitalizationPerYear" type="integer">
+  Number of compounding periods per year. Required when `rateType` is `2` (TNA). Must be between `1` and `365`.
+</ParamField>
+
+<ParamField body="termMonths" type="integer" required>
+  Loan term in months. Must be between `1` and `600`.
+</ParamField>
+
+<ParamField body="graceType" type="string" required>
+  Grace period type as integer. `0` = None, `1` = Partial (interest only), `2` = Total (capitalized interest, no payment).
+</ParamField>
+
+<ParamField body="graceMonths" type="integer" required>
+  Number of grace period months. Must be between `0` and `120`.
+</ParamField>
+
+<ParamField body="startDate" type="string" required>
+  Simulation start date in `YYYY-MM-DD` format.
+</ParamField>
+
+<ParamField body="applyMiViviendaBonus" type="boolean" required>
+  Whether to apply the Fondo MiVivienda bonus. When `false`, `bonusAmount` is forced to zero regardless of the value supplied.
+</ParamField>
+
+<ParamField body="bonusAmount" type="number">
+  Bonus amount to subtract from the principal. Ignored when `applyMiViviendaBonus` is `false`.
+</ParamField>
+
+<ParamField body="lifeInsuranceRateMonthly" type="number" required>
+  Monthly life insurance rate as a decimal. Must be between `0` and `0.01`.
+</ParamField>
+
+<ParamField body="riskInsuranceRateAnnual" type="number" required>
+  Annual risk insurance rate as a decimal. Must be between `0` and `0.1`.
+</ParamField>
+
+<ParamField body="feesMonthly" type="number" required>
+  Fixed monthly fees in the loan currency. Must be between `0` and `10000`.
+</ParamField>
+
+## Response — 201 Created
+
+<ResponseField name="id" type="string">
+  UUID of the newly created simulation.
+</ResponseField>
+
+<ResponseField name="clientId" type="string">
+  UUID of the associated client.
+</ResponseField>
+
+<ResponseField name="clientName" type="string">
+  Full name of the associated client.
+</ResponseField>
+
+<ResponseField name="propertyId" type="string">
+  UUID of the linked property, or `null` if none was provided.
+</ResponseField>
+
+<ResponseField name="propertyTitle" type="string">
+  Title of the linked property, or `null`.
+</ResponseField>
+
+<ResponseField name="bank" type="object">
+  Bank used for rate lookup. `null` when no bank was selected.
+  <Expandable title="bank properties">
+    <ResponseField name="id" type="integer">Bank ID.</ResponseField>
+    <ResponseField name="name" type="string">Bank display name.</ResponseField>
+    <ResponseField name="annualRateTea" type="number">Annual effective rate stored on the bank.</ResponseField>
+    <ResponseField name="annualRateTna" type="number">Annual nominal rate stored on the bank.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="principal" type="number">Loan amount used in the calculation.</ResponseField>
+<ResponseField name="currency" type="integer">Loan currency (`1` = PEN, `2` = USD).</ResponseField>
+<ResponseField name="rateType" type="integer">Rate type used (`1` = TEA, `2` = TNA).</ResponseField>
+<ResponseField name="tea" type="number">Effective annual rate applied (decimal), or `null`.</ResponseField>
+<ResponseField name="tna" type="number">Nominal annual rate applied (decimal), or `null`.</ResponseField>
+<ResponseField name="capitalizationPerYear" type="integer">Compounding periods per year, or `null`.</ResponseField>
+<ResponseField name="termMonths" type="integer">Total loan term in months.</ResponseField>
+<ResponseField name="graceType" type="integer">Grace period type applied (`0` = None, `1` = Partial, `2` = Total).</ResponseField>
+<ResponseField name="graceMonths" type="integer">Number of grace period months applied.</ResponseField>
+<ResponseField name="startDate" type="string">Simulation start date (`YYYY-MM-DD`).</ResponseField>
+<ResponseField name="applyMiViviendaBonus" type="boolean">Whether the MiVivienda bonus was applied.</ResponseField>
+<ResponseField name="bonusAmount" type="number">Bonus amount actually applied (0 when bonus is not enabled).</ResponseField>
+<ResponseField name="lifeInsuranceRateMonthly" type="number">Monthly life insurance rate.</ResponseField>
+<ResponseField name="riskInsuranceRateAnnual" type="number">Annual risk insurance rate.</ResponseField>
+<ResponseField name="feesMonthly" type="number">Fixed monthly fees.</ResponseField>
+
+<ResponseField name="tem" type="number">Effective monthly rate (TEM) derived from the annual rate.</ResponseField>
+<ResponseField name="monthlyPayment" type="number">Constant French-method monthly installment (principal + interest).</ResponseField>
+<ResponseField name="tcea" type="number">Annual cost effective rate (TCEA) including all costs.</ResponseField>
+<ResponseField name="van" type="number">Net present value (VAN) of the loan cash flows.</ResponseField>
+<ResponseField name="tir" type="number">Internal rate of return (TIR) of the loan cash flows.</ResponseField>
+<ResponseField name="totalInterest" type="number">Total interest paid over the full term.</ResponseField>
+<ResponseField name="totalCost" type="number">Total loan cost including principal, interest, insurance, and fees.</ResponseField>
+<ResponseField name="createdAtUtc" type="string">UTC timestamp when the simulation was created (ISO 8601).</ResponseField>
+
+<ResponseField name="amortizationSchedule" type="array">
+  Period-by-period amortization table.
+  <Expandable title="amortizationSchedule item properties">
+    <ResponseField name="period" type="integer">Period number, starting at 1.</ResponseField>
+    <ResponseField name="dueDate" type="string">Payment due date for this period (`YYYY-MM-DD`).</ResponseField>
+    <ResponseField name="openingBalance" type="number">Outstanding principal at the start of the period.</ResponseField>
+    <ResponseField name="interest" type="number">Interest component of the installment.</ResponseField>
+    <ResponseField name="principal" type="number">Principal repayment component of the installment.</ResponseField>
+    <ResponseField name="installment" type="number">Total installment amount (principal + interest).</ResponseField>
+    <ResponseField name="lifeInsurance" type="number">Life insurance charge for this period.</ResponseField>
+    <ResponseField name="riskInsurance" type="number">Risk insurance charge for this period.</ResponseField>
+    <ResponseField name="fees" type="number">Fixed fees charged this period.</ResponseField>
+    <ResponseField name="closingBalance" type="number">Outstanding principal at the end of the period.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Error responses
+
+| Status | Condition |
+|--------|-----------|
+| `400`  | Validation error in the request body. |
+| `401`  | Missing or invalid authentication token. |
+| `404`  | `clientId`, `propertyId`, or `bankId` does not correspond to an existing record. |
+
+<RequestExample>
+
+```bash With bank (bank rates override manual inputs)
+curl --request POST \
+  --url https://api.urbania360.com/api/v1/simulations \
+  --header 'Authorization: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "clientId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+    "propertyId": "7cb5a1d2-0a3e-4f1b-9c2d-1e4b5a6f7890",
+    "bankId": 2,
+    "principal": 250000,
+    "currency": 1,
+    "rateType": 1,
+    "termMonths": 240,
+    "graceType": 0,
+    "graceMonths": 0,
+    "startDate": "2026-05-01",
+    "applyMiViviendaBonus": false,
+    "lifeInsuranceRateMonthly": 0.0004,
+    "riskInsuranceRateAnnual": 0.0028,
+    "feesMonthly": 15.00
+  }'
+```
+
+```bash Without bank (manual TEA rate)
+curl --request POST \
+  --url https://api.urbania360.com/api/v1/simulations \
+  --header 'Authorization: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "clientId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+    "principal": 180000,
+    "currency": 2,
+    "rateType": 1,
+    "tea": 0.0725,
+    "termMonths": 360,
+    "graceType": 1,
+    "graceMonths": 6,
+    "startDate": "2026-05-01",
+    "applyMiViviendaBonus": true,
+    "bonusAmount": 20000,
+    "lifeInsuranceRateMonthly": 0.0003,
+    "riskInsuranceRateAnnual": 0.002,
+    "feesMonthly": 10.00
+  }'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 201 (bank-linked simulation)
+{
+  "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "clientId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "clientName": "María García López",
+  "propertyId": "7cb5a1d2-0a3e-4f1b-9c2d-1e4b5a6f7890",
+  "propertyTitle": "Departamento San Isidro T3",
+  "bank": {
+    "id": 2,
+    "name": "BCP",
+    "annualRateTea": 0.085,
+    "annualRateTna": 0.0817
+  },
+  "principal": 250000,
+  "currency": 1,
+  "rateType": 1,
+  "tea": 0.085,
+  "tna": null,
+  "capitalizationPerYear": null,
+  "termMonths": 240,
+  "graceType": 0,
+  "graceMonths": 0,
+  "startDate": "2026-05-01",
+  "applyMiViviendaBonus": false,
+  "bonusAmount": 0,
+  "lifeInsuranceRateMonthly": 0.0004,
+  "riskInsuranceRateAnnual": 0.0028,
+  "feesMonthly": 15.00,
+  "tem": 0.006814,
+  "monthlyPayment": 2163.48,
+  "tcea": 0.1024,
+  "van": -12340.55,
+  "tir": 0.007102,
+  "totalInterest": 269235.20,
+  "totalCost": 534523.60,
+  "createdAtUtc": "2026-04-23T14:30:00Z",
+  "amortizationSchedule": [
+    {
+      "period": 1,
+      "dueDate": "2026-06-01",
+      "openingBalance": 250000.00,
+      "interest": 1703.50,
+      "principal": 459.98,
+      "installment": 2163.48,
+      "lifeInsurance": 100.00,
+      "riskInsurance": 58.33,
+      "fees": 15.00,
+      "closingBalance": 249540.02
+    }
+  ]
+}
+```
+
+```json 201 (manual-rate simulation with MiVivienda bonus)
+{
+  "id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+  "clientId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "clientName": "Carlos Rodríguez Pérez",
+  "propertyId": null,
+  "propertyTitle": null,
+  "bank": null,
+  "principal": 180000,
+  "currency": 2,
+  "rateType": 1,
+  "tea": 0.0725,
+  "tna": null,
+  "capitalizationPerYear": null,
+  "termMonths": 360,
+  "graceType": 1,
+  "graceMonths": 6,
+  "startDate": "2026-05-01",
+  "applyMiViviendaBonus": true,
+  "bonusAmount": 20000,
+  "lifeInsuranceRateMonthly": 0.0003,
+  "riskInsuranceRateAnnual": 0.002,
+  "feesMonthly": 10.00,
+  "tem": 0.005875,
+  "monthlyPayment": 1088.22,
+  "tcea": 0.0834,
+  "van": -8920.10,
+  "tir": 0.006201,
+  "totalInterest": 232759.20,
+  "totalCost": 402759.20,
+  "createdAtUtc": "2026-04-23T14:35:00Z",
+  "amortizationSchedule": [
+    {
+      "period": 1,
+      "dueDate": "2026-06-01",
+      "openingBalance": 160000.00,
+      "interest": 940.00,
+      "principal": 0.00,
+      "installment": 940.00,
+      "lifeInsurance": 48.00,
+      "riskInsurance": 26.67,
+      "fees": 10.00,
+      "closingBalance": 160000.00
+    }
+  ]
+}
+```
+
+```json 404
+{
+  "message": "Cliente no encontrado"
+}
+```
+
+</ResponseExample>

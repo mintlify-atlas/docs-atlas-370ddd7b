@@ -1,0 +1,140 @@
+---
+title: "List clients — GET /api/v1/clients"
+description: "Retrieve a paginated list of clients with optional text search. Admins and Agents see all; User role sees only their own clients."
+---
+
+Returns a paginated collection of client records. The result set is scoped by role: Admin and Agent users receive all clients, while a User can only retrieve clients they created. Pass `search` to filter by first name, last name, or email.
+
+<Note>
+  All endpoints under `/api/v1/clients` require a valid Bearer token. Include your JWT in every request via the `Authorization` header.
+</Note>
+
+## Query parameters
+
+<ParamField query="search" type="string">
+  Free-text filter applied against `firstName`, `lastName`, and `email` (case-insensitive). Omit or leave blank to return all clients.
+</ParamField>
+
+<ParamField query="page" type="number" default="1">
+  1-based page index. Values below 1 are clamped to 1.
+</ParamField>
+
+<ParamField query="pageSize" type="number" default="10" placeholder="1-100">
+  Number of records per page. Maximum value is 100; larger values are clamped automatically.
+</ParamField>
+
+## Response
+
+<ResponseField name="data" type="object[]" required>
+  Array of client objects for the requested page.
+
+  <Expandable title="client object properties">
+    <ResponseField name="id" type="string" required>
+      UUID of the client record.
+    </ResponseField>
+
+    <ResponseField name="firstName" type="string" required>
+      Client's first name. Maximum 60 characters.
+    </ResponseField>
+
+    <ResponseField name="lastName" type="string" required>
+      Client's last name. Maximum 60 characters.
+    </ResponseField>
+
+    <ResponseField name="fullName" type="string" required>
+      Computed concatenation of `firstName` and `lastName`.
+    </ResponseField>
+
+    <ResponseField name="email" type="string" required>
+      Client's email address. Maximum 100 characters.
+    </ResponseField>
+
+    <ResponseField name="phone" type="string">
+      Client's phone number. Maximum 20 characters. May be `null`.
+    </ResponseField>
+
+    <ResponseField name="annualIncome" type="number" required>
+      Client's declared annual income. Must be greater than 0.
+    </ResponseField>
+
+    <ResponseField name="createdByUserName" type="string" required>
+      Username of the authenticated user who created this record.
+    </ResponseField>
+
+    <ResponseField name="createdAtUtc" type="string" required>
+      ISO 8601 timestamp (UTC) of when the record was created.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="pagination" type="object" required>
+  Metadata about the current page and total result set.
+
+  <Expandable title="pagination properties" defaultOpen>
+    <ResponseField name="currentPage" type="number" required>
+      The page number returned in this response.
+    </ResponseField>
+
+    <ResponseField name="pageSize" type="number" required>
+      Number of records per page used for this response.
+    </ResponseField>
+
+    <ResponseField name="totalCount" type="number" required>
+      Total number of client records matching the query.
+    </ResponseField>
+
+    <ResponseField name="totalPages" type="number" required>
+      Total number of pages given the current `pageSize`.
+    </ResponseField>
+
+    <ResponseField name="hasNextPage" type="boolean" required>
+      `true` if there is at least one more page after the current page.
+    </ResponseField>
+
+    <ResponseField name="hasPreviousPage" type="boolean" required>
+      `true` if the current page is greater than 1.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Example
+
+<RequestExample>
+
+```bash cURL
+curl --request GET \
+  --url "https://api.urbania360.com/api/v1/clients?search=garcia&page=1&pageSize=10" \
+  --header "Authorization: Bearer <token>"
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "data": [
+    {
+      "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+      "firstName": "María",
+      "lastName": "García",
+      "fullName": "María García",
+      "email": "maria.garcia@example.com",
+      "phone": "+51 987 654 321",
+      "annualIncome": 48000.00,
+      "createdByUserName": "agente01",
+      "createdAtUtc": "2026-03-15T10:23:45Z"
+    }
+  ],
+  "pagination": {
+    "currentPage": 1,
+    "pageSize": 10,
+    "totalCount": 1,
+    "totalPages": 1,
+    "hasNextPage": false,
+    "hasPreviousPage": false
+  }
+}
+```
+
+</ResponseExample>

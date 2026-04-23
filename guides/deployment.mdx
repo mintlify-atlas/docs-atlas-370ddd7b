@@ -1,0 +1,264 @@
+---
+title: "Deploy Urbania360 API to production"
+description: "Deploy Urbania360 API using Docker, Railway, or direct .NET publish. Covers container setup, environment config, and database migration."
+---
+
+Urbania360 API is a .NET 9 application that can be deployed in three ways: as a Docker container (recommended for portability), directly on Railway using the included configuration, or via a standard `dotnet publish` output hosted on any server or VM. All three approaches produce the same runtime: the ASP.NET Core 9.0 runtime serving the `Urbania360.Api.dll` entry point.
+
+## Deploy with Docker
+
+The repository ships with a multi-stage `Dockerfile` that builds the app with the .NET 9 SDK image and produces a lean runtime image based on `mcr.microsoft.com/dotnet/aspnet:9.0`.
+
+### Dockerfile overview
+
+```dockerfile
+# Build stage
+FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+WORKDIR /src
+
+COPY Urbania360.sln .
+COPY Urbania360.Api/Urbania360.Api.csproj Urbania360.Api/
+COPY Urbania360.Domain/Urbania360.Domain.csproj Urbania360.Domain/
+COPY Urbania360.Infrastructure/Urbania360.Infrastructure.csproj Urbania360.Infrastructure/
+
+RUN dotnet restore
+
+COPY . .
+
+WORKDIR /src/Urbania360.Api
+RUN dotnet publish -c Release -o /app/publish
+
+# Runtime stage
+FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
+WORKDIR /app
+
+COPY --from=build /app/publish .
+
+EXPOSE 8080
+
+ENV ASPNETCORE_URLS=http://+:8080
+ENV ASPNETCORE_ENVIRONMENT=Production
+
+ENTRYPOINT ["dotnet", "Urbania360.Api.dll"]
+```
+
+The container listens on port `8080` and sets `ASPNETCORE_ENVIRONMENT=Production` automatically.
+
+### Build and run
+
+<Steps>
+  <Step title="Build the image">
+    Run this from the repository root (the directory containing `Urbania360.sln`):
+
+    ```bash
+    docker build -t urbania360-api .
+    ```
+  </Step>
+  <Step title="Run the container">
+    Pass required environment variables at runtime so secrets never go into the image:
+
+    ```bash
+    docker run -d \
+      --name urbania360 \
+      -p 8080:8080 \
+      -e ConnectionStrings__DefaultConnection="Server=your-server;Database=Urbania360;User Id=your-user;Password=your-password;TrustServerCertificate=true;" \
+      -e Jwt__Key="your-secret-key-minimum-32-characters" \
+      -e Jwt__Issuer="Urbania360" \
+      -e Jwt__Audience="Urbania360" \
+      -e Cors__AllowedOrigins__0="https://your-frontend.com" \
+      urbania360-api
+    ```
+  </Step>
+  <Step title="Verify the container is running">
+    ```bash
+    docker ps
+    docker logs urbania360
+    ```
+
+    The API will be available at `http://localhost:8080`. Swagger UI is served at `http://localhost:8080/swagger`.
+  </Step>
+</Steps>
+
+### Environment variables
+
+| Variable | Description | Example |
+|---|---|---|
+| `ConnectionStrings__DefaultConnection` | Full ADO.NET connection string to SQL Server or Azure SQL | `Server=tcp:...;Database=Urbania360;...` |
+| `Jwt__Key` | HS256 signing key, minimum 32 characters | `my-super-secret-key-32-chars-min` |
+| `Jwt__Issuer` | JWT issuer claim | `Urbania360` |
+| `Jwt__Audience` | JWT audience claim | `Urbania360` |
+| `Cors__AllowedOrigins__0` | First allowed CORS origin | `https://app.urbania360.com` |
+| `Cors__AllowedOrigins__1` | Additional CORS origin (repeat pattern) | `https://admin.urbania360.com` |
+
+<Warning>
+  The Dockerfile sets `ASPNETCORE_ENVIRONMENT=Production` but does **not** enable HTTPS redirection. Do not rely on the container to enforce HTTPS — terminate TLS at a reverse proxy or load balancer (nginx, Caddy, Railway's edge, etc.) in front of the container.
+</Warning>
+
+---
+
+## Deploy on Railway
+
+The repository includes a `railway.toml` that tells Railway how to build and deploy the service.
+
+### railway.toml
+
+```toml
+[build]
+builder = "dockerfile"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+healthcheckPath = "/swagger"
+healthcheckTimeout = 300
+restartPolicyType = "on_failure"
+restartPolicyMaxRetries = 3
+```
+
+Railway builds the image using the project's `Dockerfile`, runs a health check against `/swagger` (giving it up to 300 seconds to become healthy), and restarts up to 3 times on failure.
+
+### Railway deployment flow
+
+<Steps>
+  <Step title="Connect the repository">
+    In the Railway dashboard, create a new project and link your GitHub repository. Railway detects `railway.toml` automatically and uses the Dockerfile builder.
+  </Step>
+  <Step title="Set environment variables">
+    In the service's **Variables** panel, add the following:
+
+    ```
+    ConnectionStrings__DefaultConnection = Server=tcp:urbania360.database.windows.net,1433;Initial Catalog=Urbania360;...
+    Jwt__Key = your-secret-key-minimum-32-characters
+    Jwt__Issuer = Urbania360
+    Jwt__Audience = Urbania360
+    Cors__AllowedOrigins__0 = https://your-frontend.com
+    ```
+
+    Railway also injects a `PORT` environment variable. The `ASPNETCORE_URLS=http://+:8080` value in the Dockerfile takes precedence; if you want Railway's dynamic port instead, remove that line and set `ASPNETCORE_URLS=http://+:$PORT` as a Railway variable.
+  </Step>
+  <Step title="Deploy">
+    Trigger a deploy from the dashboard or by pushing to your linked branch. Railway will build the Docker image, run the health check against `/swagger`, and route traffic once the check passes.
+  </Step>
+  <Step title="Run database migrations">
+    After the first successful deploy, run EF Core migrations against your production database (see [Post-deployment steps](#post-deployment-steps) below).
+  </Step>
+</Steps>
+
+---
+
+## Direct .NET publish
+
+For servers without Docker, publish the app to a self-contained or framework-dependent output directory.
+
+### Publish the application
+
+```bash
+dotnet publish Urbania360.Api/Urbania360.Api.csproj \
+  -c Release \
+  -o ./publish
+```
+
+To produce a self-contained executable (no .NET runtime required on the target server):
+
+```bash
+dotnet publish Urbania360.Api/Urbania360.Api.csproj \
+  -c Release \
+  -r linux-x64 \
+  --self-contained true \
+  -o ./publish
+```
+
+### Run the published output
+
+```bash
+cd publish
+ASPNETCORE_ENVIRONMENT=Production \
+ConnectionStrings__DefaultConnection="Server=...;Database=Urbania360;..." \
+Jwt__Key="your-secret-key-minimum-32-characters" \
+dotnet Urbania360.Api.dll
+```
+
+On Windows, set the environment variables in the shell or via `appsettings.Production.json` before running.
+
+---
+
+## Post-deployment steps
+
+### Apply EF Core migrations
+
+Migrations are not applied automatically on startup. Run this command from the repository root against your production database:
+
+```bash
+dotnet ef database update \
+  -s Urbania360.Api \
+  -p Urbania360.Infrastructure
+```
+
+<Note>
+  Seed data (admin user, banks, sample properties) runs automatically on first startup via `AppDbInitializer.SeedAsync`. You do not need to run any seed command manually — the initializer checks whether any users exist and skips seeding if data is already present.
+</Note>
+
+### Generate a deployment SQL script
+
+For environments where running `dotnet ef` against production is restricted, generate an idempotent SQL script and apply it via your database client or CI pipeline:
+
+```bash
+dotnet ef migrations script \
+  --idempotent \
+  -s Urbania360.Api \
+  -p Urbania360.Infrastructure \
+  -o publish/sql/Deploy.sql
+```
+
+The `--idempotent` flag wraps each migration in an `IF NOT EXISTS` guard so the script is safe to re-run.
+
+### Update existing data after `AddTnaAndPropertyDescription`
+
+If you are deploying to a database that was seeded before the `20251125085608_AddTnaAndPropertyDescription` migration, run `Scripts/UpdateBanksTna.sql` to backfill the `AnnualRateTna` column on existing bank rows:
+
+```sql
+UPDATE Banks SET AnnualRateTna = 0.0817 WHERE Name = 'BCP'       AND AnnualRateTna IS NULL;
+UPDATE Banks SET AnnualRateTna = 0.0854 WHERE Name = 'Interbank'  AND AnnualRateTna IS NULL;
+UPDATE Banks SET AnnualRateTna = 0.0880 WHERE Name = 'Scotiabank' AND AnnualRateTna IS NULL;
+UPDATE Banks SET AnnualRateTna = 0.0836 WHERE Name = 'BBVA'       AND AnnualRateTna IS NULL;
+UPDATE Banks SET AnnualRateTna = 0.0909 WHERE Name = 'Pichincha'  AND AnnualRateTna IS NULL;
+```
+
+---
+
+## CORS configuration
+
+Allowed origins are configured under `Cors:AllowedOrigins` in `appsettings.json`:
+
+```json
+{
+  "Cors": {
+    "AllowedOrigins": [
+      "http://localhost:5173",
+      "http://localhost:4200"
+    ]
+  }
+}
+```
+
+In production, override this with environment variables (Railway variables, Docker `-e` flags, or an `appsettings.Production.json` file):
+
+```json
+{
+  "Cors": {
+    "AllowedOrigins": [
+      "https://app.urbania360.com"
+    ]
+  }
+}
+```
+
+Or as environment variables using the double-underscore convention:
+
+```bash
+Cors__AllowedOrigins__0=https://app.urbania360.com
+Cors__AllowedOrigins__1=https://admin.urbania360.com
+```
+
+<Note>
+  Swagger UI is enabled in all environments, including `Production`. The root path `/` redirects to `/swagger` automatically, and Railway's health check relies on `/swagger` returning `200`. Do not disable Swagger without updating `healthcheckPath` in `railway.toml`.
+</Note>

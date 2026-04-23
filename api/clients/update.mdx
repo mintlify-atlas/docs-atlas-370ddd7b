@@ -1,0 +1,129 @@
+---
+title: "Update a client — PUT /api/v1/clients/{id}"
+description: "Update an existing client's name, email, phone, or annual income. Accepts the same body as create and returns the updated client."
+---
+
+Replaces the mutable fields of an existing client record. All body fields follow the same validation rules as [Create a client](/api/clients/create). The `id`, `createdByUserName`, and `createdAtUtc` fields are immutable and are not affected by this operation.
+
+<Note>
+  Requires a valid Bearer token. All five body fields must be included in the request even if only one value is changing, as this is a full replacement (PUT semantics).
+</Note>
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the client to update.
+</ParamField>
+
+## Request body
+
+<ParamField body="firstName" type="string" required placeholder="Max 60 characters">
+  Client's first name. Required. Maximum 60 characters.
+</ParamField>
+
+<ParamField body="lastName" type="string" required placeholder="Max 60 characters">
+  Client's last name. Required. Maximum 60 characters.
+</ParamField>
+
+<ParamField body="email" type="string" required placeholder="Max 100 characters">
+  Client's email address. Must be a valid email format. Maximum 100 characters.
+</ParamField>
+
+<ParamField body="phone" type="string" placeholder="Max 20 characters">
+  Client's phone number. Optional. Pass `null` to clear. Maximum 20 characters.
+</ParamField>
+
+<ParamField body="annualIncome" type="number" required placeholder="> 0">
+  Client's annual income. Required. Must be greater than 0.
+</ParamField>
+
+## Response
+
+Returns `200 OK` with the full updated client object.
+
+<ResponseField name="id" type="string" required>
+  UUID of the client record (unchanged).
+</ResponseField>
+
+<ResponseField name="firstName" type="string" required>
+  Updated first name.
+</ResponseField>
+
+<ResponseField name="lastName" type="string" required>
+  Updated last name.
+</ResponseField>
+
+<ResponseField name="fullName" type="string" required>
+  Computed concatenation of the updated `firstName` and `lastName`.
+</ResponseField>
+
+<ResponseField name="email" type="string" required>
+  Updated email address.
+</ResponseField>
+
+<ResponseField name="phone" type="string">
+  Updated phone number. `null` if not provided.
+</ResponseField>
+
+<ResponseField name="annualIncome" type="number" required>
+  Updated annual income.
+</ResponseField>
+
+<ResponseField name="createdByUserName" type="string" required>
+  Username of the user who originally created this record (unchanged).
+</ResponseField>
+
+<ResponseField name="createdAtUtc" type="string" required>
+  Original creation timestamp (unchanged).
+</ResponseField>
+
+## Errors
+
+| Status | Description |
+| ------ | ----------- |
+| `400 Bad Request` | One or more body fields failed validation. |
+| `404 Not Found` | No client exists with the given `id`. |
+
+## Example
+
+<RequestExample>
+
+```bash cURL
+curl --request PUT \
+  --url "https://api.urbania360.com/api/v1/clients/3fa85f64-5717-4562-b3fc-2c963f66afa6" \
+  --header "Authorization: Bearer <token>" \
+  --header "Content-Type: application/json" \
+  --data '{
+    "firstName": "María",
+    "lastName": "García Ruiz",
+    "email": "maria.garcia@example.com",
+    "phone": "+51 987 654 321",
+    "annualIncome": 55000.00
+  }'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "firstName": "María",
+  "lastName": "García Ruiz",
+  "fullName": "María García Ruiz",
+  "email": "maria.garcia@example.com",
+  "phone": "+51 987 654 321",
+  "annualIncome": 55000.00,
+  "createdByUserName": "agente01",
+  "createdAtUtc": "2026-03-15T10:23:45Z"
+}
+```
+
+```json 404
+{
+  "message": "Cliente no encontrado"
+}
+```
+
+</ResponseExample>

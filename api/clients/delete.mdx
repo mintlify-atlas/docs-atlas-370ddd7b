@@ -1,0 +1,65 @@
+---
+title: "Delete a client — DELETE /api/v1/clients/{id}"
+description: "Permanently delete a client by ID. Returns 409 Conflict if the client has associated loan simulations that must be removed first."
+---
+
+Permanently removes a client record from the database. The operation is irreversible. Before deleting, the API checks for associated loan simulations; if any exist, the request is rejected with `409 Conflict` to prevent orphaned simulation data.
+
+<Warning>
+  Deletion is permanent and cannot be undone. Remove all loan simulations linked to the client before attempting to delete the client record.
+</Warning>
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the client to delete.
+</ParamField>
+
+## Response
+
+Returns `200 OK` with a confirmation message on success.
+
+<ResponseField name="message" type="string" required>
+  Human-readable confirmation string (e.g., `"Cliente eliminado exitosamente"`).
+</ResponseField>
+
+## Errors
+
+| Status | Description |
+| ------ | ----------- |
+| `404 Not Found` | No client exists with the given `id`. |
+| `409 Conflict` | The client has one or more associated loan simulations. Delete those simulations first, then retry. |
+
+## Example
+
+<RequestExample>
+
+```bash cURL
+curl --request DELETE \
+  --url "https://api.urbania360.com/api/v1/clients/3fa85f64-5717-4562-b3fc-2c963f66afa6" \
+  --header "Authorization: Bearer <token>"
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "message": "Cliente eliminado exitosamente"
+}
+```
+
+```json 404
+{
+  "message": "Cliente no encontrado"
+}
+```
+
+```json 409
+{
+  "message": "No se puede eliminar el cliente porque tiene simulaciones de préstamo asociadas"
+}
+```
+
+</ResponseExample>

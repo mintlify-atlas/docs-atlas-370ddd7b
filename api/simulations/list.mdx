@@ -1,0 +1,132 @@
+---
+title: "List loan simulations — GET /api/v1/simulations"
+description: "Retrieve a paginated list of loan simulations. Admins and Agents see all; User role sees only simulations belonging to their clients."
+---
+
+Returns a paginated list of loan simulations ordered by creation date descending. Each item in the list is a summary — it does not include the full amortization schedule. Use [GET /api/v1/simulations/{id}](/api/simulations/get) to retrieve a specific simulation with its complete schedule.
+
+Role-based filtering is applied automatically:
+
+- **Admin** and **Agent** — see all simulations in the system.
+- **User** — sees only simulations whose associated client was created by that user.
+
+## Query parameters
+
+<ParamField query="clientId" type="string">
+  UUID of a specific client. When provided, results are filtered to simulations belonging to that client. The role-based visibility rules still apply.
+</ParamField>
+
+<ParamField query="page" type="integer" default="1">
+  Page number (1-indexed).
+</ParamField>
+
+<ParamField query="pageSize" type="integer" default="10">
+  Number of items per page.
+</ParamField>
+
+## Response — 200 OK
+
+<ResponseField name="data" type="array">
+  Array of simulation summary objects.
+  <Expandable title="simulation summary properties">
+    <ResponseField name="id" type="string">UUID of the simulation.</ResponseField>
+    <ResponseField name="clientName" type="string">Full name of the associated client.</ResponseField>
+    <ResponseField name="propertyTitle" type="string">Title of the linked property, or `null`.</ResponseField>
+    <ResponseField name="bank" type="object">
+      Bank summary if a bank was selected, otherwise `null`.
+      <Expandable title="bank properties">
+        <ResponseField name="id" type="integer">Bank ID.</ResponseField>
+        <ResponseField name="name" type="string">Bank name.</ResponseField>
+        <ResponseField name="annualRateTea" type="number">Stored annual effective rate.</ResponseField>
+        <ResponseField name="annualRateTna" type="number">Stored annual nominal rate.</ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="principal" type="number">Loan amount.</ResponseField>
+    <ResponseField name="currency" type="integer">Loan currency (`1` = PEN, `2` = USD).</ResponseField>
+    <ResponseField name="rateType" type="integer">Rate type used (`1` = TEA, `2` = TNA).</ResponseField>
+    <ResponseField name="tea" type="number">Effective annual rate applied, or `null`.</ResponseField>
+    <ResponseField name="tna" type="number">Nominal annual rate applied, or `null`.</ResponseField>
+    <ResponseField name="termMonths" type="integer">Loan term in months.</ResponseField>
+    <ResponseField name="tem" type="number">Effective monthly rate.</ResponseField>
+    <ResponseField name="monthlyPayment" type="number">Constant monthly installment.</ResponseField>
+    <ResponseField name="createdAtUtc" type="string">UTC timestamp the simulation was created (ISO 8601).</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="pagination" type="object">
+  Pagination metadata.
+  <Expandable title="pagination properties">
+    <ResponseField name="page" type="integer">Current page number.</ResponseField>
+    <ResponseField name="pageSize" type="integer">Items per page.</ResponseField>
+    <ResponseField name="total" type="integer">Total number of matching simulations.</ResponseField>
+    <ResponseField name="totalPages" type="integer">Total number of pages.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```bash All simulations (Admin/Agent)
+curl --request GET \
+  --url 'https://api.urbania360.com/api/v1/simulations?page=1&pageSize=20' \
+  --header 'Authorization: Bearer <token>'
+```
+
+```bash Filter by client
+curl --request GET \
+  --url 'https://api.urbania360.com/api/v1/simulations?clientId=3fa85f64-5717-4562-b3fc-2c963f66afa6&page=1&pageSize=10' \
+  --header 'Authorization: Bearer <token>'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "data": [
+    {
+      "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      "clientName": "María García López",
+      "propertyTitle": "Departamento San Isidro T3",
+      "bank": {
+        "id": 2,
+        "name": "BCP",
+        "annualRateTea": 0.085,
+        "annualRateTna": 0.0817
+      },
+      "principal": 250000,
+      "currency": 1,
+      "rateType": 1,
+      "tea": 0.085,
+      "tna": null,
+      "termMonths": 240,
+      "tem": 0.006814,
+      "monthlyPayment": 2163.48,
+      "createdAtUtc": "2026-04-23T14:30:00Z"
+    },
+    {
+      "id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+      "clientName": "Carlos Rodríguez Pérez",
+      "propertyTitle": null,
+      "bank": null,
+      "principal": 180000,
+      "currency": 2,
+      "rateType": 1,
+      "tea": 0.0725,
+      "tna": null,
+      "termMonths": 360,
+      "tem": 0.005875,
+      "monthlyPayment": 1088.22,
+      "createdAtUtc": "2026-04-22T09:15:00Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "pageSize": 20,
+    "total": 2,
+    "totalPages": 1
+  }
+}
+```
+
+</ResponseExample>

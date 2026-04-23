@@ -1,0 +1,188 @@
+---
+title: "How the mortgage calculator works in Urbania360"
+description: "Urbania360 calculates mortgage loans using French amortization with TEA/TNA rate conversion, grace periods, and TCEA, VAN, TIR indicators."
+---
+
+Urbania360 implements the French amortization method (cuota fija) for all mortgage simulations. Under this method the installment amount is constant across amortization periods — each payment is split between interest on the outstanding balance and principal reduction, with the interest share decreasing and the principal share increasing over time. The calculator also folds in insurance and monthly fees to produce all-in financial indicators.
+
+## Rate conversion to TEM
+
+All calculations use TEM (Tasa Efectiva Mensual, monthly effective rate). The input can be provided as either TEA or TNA.
+
+**From TEA (Tasa Efectiva Anual):**
+
+```
+TEM = (1 + TEA)^(1/12) - 1
+```
+
+**From TNA (Tasa Nominal Anual):**
+
+First convert TNA to TEA using the number of capitalization periods per year (`n`):
+
+```
+TEA = (1 + TNA / n)^n - 1
+```
+
+Then derive TEM from TEA:
+
+```
+TEM = (1 + TEA)^(1/12) - 1
+```
+
+Set `RateType` to `TEA` or `TNA` in the simulation request. When a bank is selected, the API uses the bank's stored rate and ignores any manually supplied rate.
+
+## Grace periods
+
+A grace period delays principal amortization at the start of the loan. The `GraceType` enum controls behavior during the grace months.
+
+<AccordionGroup>
+  <Accordion title="GraceType.None — no grace period">
+    Amortization begins immediately from period 1. The full French payment (principal + interest) is charged from the first installment. Grace months must be `0`.
+  </Accordion>
+  <Accordion title="GraceType.Partial — partial grace">
+    During the grace months the borrower pays **interest + insurance + fees** but no principal. The outstanding balance stays flat.
+
+    ```
+    Installment = Interest + LifeInsurance + RiskInsurance + Fees
+    Principal   = 0
+    ```
+  </Accordion>
+  <Accordion title="GraceType.Total — total grace">
+    During the grace months **no payment is made**. Accrued interest is capitalized into the balance each period.
+
+    ```
+    ClosingBalance = OpeningBalance × (1 + TEM)
+    Installment    = 0
+    ```
+
+    This increases the effective principal before amortization begins, raising the eventual installment amount.
+  </Accordion>
+</AccordionGroup>
+
+## French payment formula
+
+After the grace period, a fixed installment is computed over the remaining months (`n = TermMonths - GraceMonths`):
+
+```
+Cuota = Principal × [i / (1 - (1 + i)^(-n))]
+```
+
+Where `i` is the TEM and `Principal` is the balance at the end of the grace period (which may be higher than the original principal if total grace was used).
+
+## Additional costs per installment
+
+Each installment includes three cost components on top of principal and interest:
+
+| Component | Formula |
+|---|---|
+| Life insurance | `OpeningBalance × LifeInsuranceRateMonthly` |
+| Risk insurance | `OriginalPrincipal × (RiskInsuranceRateAnnual / 12)` |
+| Monthly fees | Fixed `FeesMonthly` amount |
+
+Risk insurance is always based on the **original** principal (before any grace capitalization), making it constant across all periods.
+
+## MiVivienda bonus
+
+When `ApplyMiViviendaBonus` is `true`, the `BonusAmount` is subtracted from the principal before all calculations:
+
+```
+EffectivePrincipal = Principal - BonusAmount
+```
+
+The French payment, amortization schedule, and financial indicators are all derived from `EffectivePrincipal`. Risk insurance still uses the original `Principal` as the insured value.
+
+## Financial indicators
+
+After generating the full amortization schedule, the service computes the following indicators:
+
+<AccordionGroup>
+  <Accordion title="TEM — monthly effective rate">
+    The rate used as the discount rate throughout all calculations. Derived from TEA or TNA as described above.
+  </Accordion>
+  <Accordion title="Monthly payment">
+    Average installment across the amortization periods only (grace periods excluded). Represents the representative recurring payment amount.
+  </Accordion>
+  <Accordion title="TCEA — annualized effective cost rate">
+    Includes all costs: principal, interest, life insurance, risk insurance, and fees. Computed as the monthly IRR that zeros the NPV of all cash flows, then annualized:
+
+    ```
+    TCEA = (1 + TIR_monthly)^12 - 1
+    ```
+  </Accordion>
+  <Accordion title="VAN — net present value">
+    NPV of all installment cash flows discounted at TEM, minus the initial principal:
+
+    ```
+    VAN = -Principal + Σ [ Installment_t / (1 + TEM)^t ]
+    ```
+
+    A VAN near zero indicates the TEM accurately reflects the all-in cost of the loan.
+  </Accordion>
+  <Accordion title="TIR — internal rate of return (annualized)">
+    Solved iteratively (Newton-Raphson) as the monthly rate that makes the NPV of all cash flows equal to zero. Returned as an annual rate:
+
+    ```
+    TIR_annual = (1 + TIR_monthly)^12 - 1
+    ```
+  </Accordion>
+  <Accordion title="Total interest and total cost">
+    ```
+    TotalInterest = Σ Interest across all periods
+    TotalCost     = Principal + TotalInterest + TotalLifeInsurance
+                    + TotalRiskInsurance + TotalFees
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## SimulationResult fields
+
+The `SimulationResult` struct returned by `IMortgageCalculatorService.Calculate` and cached on the `LoanSimulation` entity:
+
+| Field | Type | Description |
+|---|---|---|
+| `TEM` | `decimal` | Monthly effective rate |
+| `MonthlyPayment` | `decimal` | Average installment during amortization periods |
+| `TCEA` | `decimal` | Annualized effective cost rate |
+| `VAN` | `decimal` | Net present value |
+| `TIR` | `decimal` | Annualized internal rate of return |
+| `TotalInterest` | `decimal` | Sum of all interest payments |
+| `TotalCost` | `decimal` | Total amount paid over the life of the loan |
+
+## AmortizationItem fields
+
+Each row of the schedule stored in the `AmortizationItems` table:
+
+| Field | Type | Description |
+|---|---|---|
+| `Period` | `int` | Period number (1-indexed) |
+| `DueDate` | `DateOnly` | Payment due date |
+| `OpeningBalance` | `decimal` | Outstanding balance at the start of the period |
+| `Interest` | `decimal` | Interest charged this period |
+| `Principal` | `decimal` | Principal repaid this period (`0` during grace) |
+| `Installment` | `decimal` | Total payment due (principal + interest + insurance + fees) |
+| `LifeInsurance` | `decimal` | Life insurance component |
+| `RiskInsurance` | `decimal` | Risk insurance component |
+| `Fees` | `decimal` | Monthly fee component |
+| `ClosingBalance` | `decimal` | Outstanding balance at the end of the period |
+
+## Example simulation request
+
+```json
+{
+  "clientId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "principal": 250000.00,
+  "currency": 1,
+  "rateType": 1,
+  "tea": 0.0850,
+  "termMonths": 240,
+  "graceType": 0,
+  "graceMonths": 0,
+  "startDate": "2026-05-01",
+  "applyMiViviendaBonus": false,
+  "lifeInsuranceRateMonthly": 0.00028,
+  "riskInsuranceRateAnnual": 0.0030,
+  "feesMonthly": 15.00
+}
+```
+
+The response includes both a `result` object with the financial indicators above and a full `amortizationSchedule` array with one entry per period.

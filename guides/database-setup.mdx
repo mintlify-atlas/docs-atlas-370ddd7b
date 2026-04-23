@@ -1,0 +1,163 @@
+---
+title: "Set up the Urbania360 database with EF Core"
+description: "Configure SQL Server or Azure SQL for Urbania360 using Entity Framework Core migrations. Covers connection strings and migration commands."
+---
+
+Urbania360 uses Entity Framework Core 9.0 with SQL Server or Azure SQL as its data store. The schema is managed entirely through EF Core migrations — there is no hand-written DDL to maintain. This guide walks through installing the required tooling, configuring the connection string, and applying migrations to a new or existing database.
+
+## Prerequisites
+
+- .NET 9 SDK installed on the machine running migrations
+- A SQL Server instance or Azure SQL Database with a user that has `db_owner` rights (or at minimum `ALTER`, `CREATE TABLE`, and `INSERT` on the target database)
+- The `dotnet-ef` global tool
+
+### Install the EF Core CLI
+
+```bash
+dotnet tool install --global dotnet-ef
+```
+
+Verify the installation:
+
+```bash
+dotnet ef --version
+```
+
+---
+
+## Connection string
+
+Urbania360 reads the connection string from `ConnectionStrings:DefaultConnection` in `appsettings.json` (or the equivalent environment variable `ConnectionStrings__DefaultConnection`).
+
+### Format
+
+```json
+{
+  "ConnectionStrings": {
+    "DefaultConnection": "Server=your-server;Database=Urbania360;User Id=your-user;Password=your-password;TrustServerCertificate=true;"
+  }
+}
+```
+
+### Azure SQL format
+
+The production `appsettings.json` ships with an Azure SQL connection string as a reference:
+
+```json
+{
+  "ConnectionStrings": {
+    "DefaultConnection": "Server=tcp:urbania360.database.windows.net,1433;Initial Catalog=Urbania360;Persist Security Info=False;User ID=urbania360;Password=YOUR_PASSWORD;MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;"
+  }
+}
+```
+
+<Tip>
+  For Azure SQL, set `Encrypt=True` and `TrustServerCertificate=False` to enforce encrypted connections using Azure's trusted certificate. For local SQL Server without a valid TLS certificate, use `TrustServerCertificate=True` instead.
+</Tip>
+
+---
+
+## Applying migrations
+
+All migration commands must be run from the **repository root** (the directory containing `Urbania360.sln`). The `-s` flag points to the startup project (`Urbania360.Api`) and the `-p` flag points to the project containing the migrations (`Urbania360.Infrastructure`).
+
+### Apply all pending migrations
+
+```bash
+dotnet ef database update \
+  -s Urbania360.Api \
+  -p Urbania360.Infrastructure
+```
+
+This creates the database if it does not exist and applies any migrations that have not yet been recorded in the `__EFMigrationsHistory` table.
+
+### Create a new migration
+
+After changing entity classes or `UrbaniaDbContext`, generate a new migration:
+
+```bash
+dotnet ef migrations add MigrationName \
+  -s Urbania360.Api \
+  -p Urbania360.Infrastructure
+```
+
+Replace `MigrationName` with a descriptive name in PascalCase (e.g., `AddPropertyStatus`). The generated files appear in `Urbania360.Infrastructure/Migrations/`.
+
+### Generate an idempotent SQL script
+
+For production deployments where running `dotnet ef` directly against the database is not feasible, generate a SQL script that can be executed by a DBA or CI pipeline:
+
+```bash
+dotnet ef migrations script \
+  --idempotent \
+  -s Urbania360.Api \
+  -p Urbania360.Infrastructure \
+  -o publish/sql/Deploy.sql
+```
+
+The `--idempotent` flag wraps each migration statement in a check against `__EFMigrationsHistory`, making the script safe to run multiple times.
+
+---
+
+## Existing migrations
+
+The following migrations are currently in the repository under `Urbania360.Infrastructure/Migrations/`:
+
+| Migration | Timestamp | Description |
+|---|---|---|
+| `CompleteUrbaniaSchema` | 2025-11-21 19:19:18 | Initial schema: all core tables (Users, Clients, Properties, Banks, LoanSimulations, AmortizationItems, ActivityLogs, PropertyConsults, PropertyImages, UserPreferences) |
+| `AddTnaAndPropertyDescription` | 2025-11-25 08:56:08 | Adds `AnnualRateTna decimal(6,4)` to `Banks` and `Description nvarchar(1000)` to `Properties` |
+
+### About `AddTnaAndPropertyDescription`
+
+This migration was introduced in version 1.1.0 to support dual-rate bank records (TEA and TNA) and rich property descriptions. If you are upgrading a database that was created before 2025-11-25, apply this migration and then run `Scripts/UpdateBanksTna.sql` to backfill `AnnualRateTna` for any bank rows inserted before the migration:
+
+```sql
+UPDATE Banks SET AnnualRateTna = 0.0817 WHERE Name = 'BCP'       AND AnnualRateTna IS NULL;
+UPDATE Banks SET AnnualRateTna = 0.0854 WHERE Name = 'Interbank'  AND AnnualRateTna IS NULL;
+UPDATE Banks SET AnnualRateTna = 0.0880 WHERE Name = 'Scotiabank' AND AnnualRateTna IS NULL;
+UPDATE Banks SET AnnualRateTna = 0.0836 WHERE Name = 'BBVA'       AND AnnualRateTna IS NULL;
+UPDATE Banks SET AnnualRateTna = 0.0909 WHERE Name = 'Pichincha'  AND AnnualRateTna IS NULL;
+```
+
+---
+
+## Database collation
+
+`UrbaniaDbContext` configures the database collation to `Modern_Spanish_100_CI_AI_SC`, which provides case-insensitive, accent-insensitive sorting suited to Spanish-language content. This is set in `OnModelCreating`:
+
+```csharp
+modelBuilder.UseCollation("Modern_Spanish_100_CI_AI_SC");
+```
+
+Ensure your SQL Server or Azure SQL instance supports this collation. It is available on all modern SQL Server versions and Azure SQL tiers.
+
+---
+
+## Recreating the database from scratch
+
+The repository includes a PowerShell script `recreate-database.ps1` for development environments where you need to drop all migrations and rebuild the schema cleanly.
+
+<Warning>
+  This script deletes all existing migration files from `Urbania360.Infrastructure/Migrations/` before generating a new one. Do not run it against a production database or a codebase whose migrations have already been applied to shared environments.
+</Warning>
+
+Run the script from the repository root:
+
+```powershell
+.\recreate-database.ps1
+```
+
+The script:
+
+1. Removes all files in `Urbania360.Infrastructure\Migrations\`
+2. Runs `dotnet ef migrations add CompleteUrbaniaSchema` to generate a fresh migration from the current model
+3. Prompts whether to apply the migration immediately with `dotnet ef database update`
+
+If you skip the apply step, apply manually:
+
+```bash
+dotnet ef database update \
+  -s Urbania360.Api/Urbania360.Api.csproj \
+  -p Urbania360.Infrastructure/Urbania360.Infrastructure.csproj
+```

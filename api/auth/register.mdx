@@ -1,0 +1,128 @@
+---
+title: "POST /api/v1/auth/register — Register user"
+description: "Register a new Urbania360 user account. Returns a JWT token and user profile. New accounts are assigned the User role by default."
+---
+
+Use this endpoint to create a new Urbania360 account. On success, the API returns a signed JWT token and the new user's profile. You can use the token immediately in subsequent requests by passing it as a `Bearer` token in the `Authorization` header.
+
+No authentication is required to call this endpoint.
+
+**Method:** `POST`  
+**Path:** `/api/v1/auth/register`  
+**Auth:** None
+
+## Request body
+
+<ParamField body="username" type="string" required>
+  Unique username for the account. Maximum 50 characters.
+</ParamField>
+
+<ParamField body="firstName" type="string" required>
+  User's first name. Maximum 60 characters.
+</ParamField>
+
+<ParamField body="lastName" type="string" required>
+  User's last name(s). Maximum 60 characters.
+</ParamField>
+
+<ParamField body="dni" type="string" required>
+  Peruvian national identity document number. Must be exactly 8 numeric digits (e.g., `"12345678"`).
+</ParamField>
+
+<ParamField body="email" type="string" required>
+  Valid email address. Maximum 100 characters. Must be unique across all accounts.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  Account password. Between 6 and 100 characters.
+</ParamField>
+
+<ParamField body="phone" type="string">
+  Phone number. Maximum 20 characters. Optional.
+</ParamField>
+
+## Response
+
+### 201 Created
+
+<ResponseField name="token" type="string" required>
+  Signed JWT bearer token. Include this value in the `Authorization: Bearer <token>` header on subsequent authenticated requests.
+</ResponseField>
+
+<ResponseField name="user" type="object" required>
+  Profile of the newly created user.
+
+  <Expandable title="properties">
+    <ResponseField name="id" type="string" required>
+      UUID uniquely identifying the user (e.g., `"3fa85f64-5717-4562-b3fc-2c963f66afa6"`).
+    </ResponseField>
+    <ResponseField name="fullName" type="string" required>
+      Concatenation of `firstName` and `lastName` (e.g., `"María López"`).
+    </ResponseField>
+    <ResponseField name="email" type="string" required>
+      The user's registered email address.
+    </ResponseField>
+    <ResponseField name="role" type="string" required>
+      Role assigned to the user. Always `"User"` for newly registered accounts.
+    </ResponseField>
+    <ResponseField name="phone" type="string">
+      Phone number, if provided during registration. `null` otherwise.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Error responses
+
+| Status | When |
+|--------|------|
+| `400 Bad Request` | One or more fields failed validation (missing required field, invalid email format, DNI not 8 digits, etc.). |
+| `409 Conflict` | The `username` or `email` is already associated with an existing account. The response body includes a `message` field indicating which value conflicts. |
+
+## Examples
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://your-api/api/v1/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{
+    "username": "mlopez",
+    "firstName": "María",
+    "lastName": "López",
+    "dni": "12345678",
+    "email": "maria.lopez@example.com",
+    "password": "MyPassword1!",
+    "phone": "+51 987 654 321"
+  }'
+```
+
+```json Request body
+{
+  "username": "mlopez",
+  "firstName": "María",
+  "lastName": "López",
+  "dni": "12345678",
+  "email": "maria.lopez@example.com",
+  "password": "MyPassword1!",
+  "phone": "+51 987 654 321"
+}
+```
+
+</CodeGroup>
+
+```json 201 Created
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIzZmE4NWY2NC01NzE3LTQ1NjItYjNmYy0yYzk2M2Y2NmFmYTYiLCJlbWFpbCI6Im1hcmlhLmxvcGV6QGV4YW1wbGUuY29tIiwicm9sZSI6IlVzZXIiLCJpYXQiOjE3MTQwMDAwMDAsImV4cCI6MTcxNDA0MzIwMH0.abc123",
+  "user": {
+    "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+    "fullName": "María López",
+    "email": "maria.lopez@example.com",
+    "role": "User",
+    "phone": "+51 987 654 321"
+  }
+}
+```
+
+<Note>
+  All newly registered accounts are assigned the `User` role automatically. Only administrators can promote a user to a higher role (e.g., `Admin`). There is no self-service role elevation.
+</Note>

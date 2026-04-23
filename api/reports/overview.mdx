@@ -1,0 +1,277 @@
+---
+title: "Reports API — analytics and system statistics"
+description: "Analytics endpoints for system summaries, most-consulted properties, monthly simulation trends, bank selection metrics, and property consult history."
+---
+
+The Reports API provides read-only analytics endpoints that aggregate data from across the system. All endpoints require authentication. No role restrictions apply — any authenticated user (Admin, Agent, or User) may call these endpoints.
+
+All endpoints return JSON with a top-level `data` key, except for `GET /api/v1/reports/summary` which uses distinct `statistics` and `lastActivities` keys.
+
+---
+
+## GET /api/v1/reports/summary
+
+Returns high-level system statistics and the five most recent activity log entries.
+
+```bash
+curl --request GET \
+  --url https://api.urbania360.com/api/v1/reports/summary \
+  --header 'Authorization: Bearer <token>'
+```
+
+**Response — 200 OK**
+
+<ResponseField name="statistics" type="object">
+  System-wide counters.
+  <Expandable title="statistics properties" defaultOpen={true}>
+    <ResponseField name="registeredClients" type="integer">Total number of clients in the system.</ResponseField>
+    <ResponseField name="totalUsers" type="integer">Total number of active user accounts.</ResponseField>
+    <ResponseField name="totalProperties" type="integer">Total number of property listings.</ResponseField>
+    <ResponseField name="totalSimulations" type="integer">Total number of loan simulations ever created.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="lastActivities" type="array">
+  The five most recent activity log entries, ordered newest first.
+  <Expandable title="activity item properties">
+    <ResponseField name="id" type="integer">Activity log entry ID.</ResponseField>
+    <ResponseField name="action" type="string">Action performed (e.g. `Create`, `Update`, `Delete`).</ResponseField>
+    <ResponseField name="entity" type="string">Entity type affected (e.g. `LoanSimulation`, `Bank`).</ResponseField>
+    <ResponseField name="entityId" type="string">String ID of the affected entity.</ResponseField>
+    <ResponseField name="userName" type="string">Full name of the user who performed the action.</ResponseField>
+    <ResponseField name="createdAt" type="string">UTC timestamp of the activity (ISO 8601).</ResponseField>
+  </Expandable>
+</ResponseField>
+
+```json Example response
+{
+  "statistics": {
+    "registeredClients": 142,
+    "totalUsers": 18,
+    "totalProperties": 310,
+    "totalSimulations": 875
+  },
+  "lastActivities": [
+    {
+      "id": 1023,
+      "action": "Create",
+      "entity": "LoanSimulation",
+      "entityId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      "userName": "Ana Torres",
+      "createdAt": "2026-04-23T14:30:00Z"
+    },
+    {
+      "id": 1022,
+      "action": "Update",
+      "entity": "Bank",
+      "entityId": "2",
+      "userName": "Admin User",
+      "createdAt": "2026-04-23T11:05:00Z"
+    }
+  ]
+}
+```
+
+---
+
+## GET /api/v1/reports/most-consulted-properties
+
+Returns the properties most frequently consulted via the property consult log over the past 30 days.
+
+<ParamField query="limit" type="integer" default="10">
+  Maximum number of properties to return. Capped at `50` regardless of the value provided.
+</ParamField>
+
+```bash
+curl --request GET \
+  --url 'https://api.urbania360.com/api/v1/reports/most-consulted-properties?limit=10' \
+  --header 'Authorization: Bearer <token>'
+```
+
+**Response — 200 OK**
+
+<ResponseField name="data" type="array">
+  Array of property consult summaries ordered by consult count descending.
+  <Expandable title="item properties">
+    <ResponseField name="propertyId" type="string">UUID of the property.</ResponseField>
+    <ResponseField name="code" type="string">Property listing code.</ResponseField>
+    <ResponseField name="title" type="string">Property listing title.</ResponseField>
+    <ResponseField name="price" type="number">Listed price of the property.</ResponseField>
+    <ResponseField name="currency" type="string">Currency of the listed price (`PEN` or `USD`).</ResponseField>
+    <ResponseField name="consultCount" type="integer">Number of times this property was consulted in the past 30 days.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+```json Example response
+{
+  "data": [
+    {
+      "propertyId": "7cb5a1d2-0a3e-4f1b-9c2d-1e4b5a6f7890",
+      "code": "SIS-001",
+      "title": "Departamento San Isidro T3",
+      "price": 320000,
+      "currency": "USD",
+      "consultCount": 47
+    },
+    {
+      "propertyId": "9de6b3f4-1c2d-5e4f-a8b7-2d3e4f5a6b7c",
+      "code": "MIR-042",
+      "title": "Casa Miraflores Premium",
+      "price": 850000,
+      "currency": "PEN",
+      "consultCount": 31
+    }
+  ]
+}
+```
+
+---
+
+## GET /api/v1/reports/simulations-by-month
+
+Returns monthly aggregated statistics for loan simulations created within the specified lookback window.
+
+<ParamField query="months" type="integer" default="6">
+  Number of months to look back from today. Capped at `24` (2 years).
+</ParamField>
+
+```bash
+curl --request GET \
+  --url 'https://api.urbania360.com/api/v1/reports/simulations-by-month?months=6' \
+  --header 'Authorization: Bearer <token>'
+```
+
+**Response — 200 OK**
+
+<ResponseField name="data" type="array">
+  Monthly simulation aggregates ordered chronologically (oldest month first).
+  <Expandable title="item properties">
+    <ResponseField name="year" type="integer">Calendar year.</ResponseField>
+    <ResponseField name="month" type="integer">Calendar month (1–12).</ResponseField>
+    <ResponseField name="count" type="integer">Number of simulations created that month.</ResponseField>
+    <ResponseField name="totalAmount" type="number">Sum of all principals (in their respective currencies) for that month.</ResponseField>
+    <ResponseField name="averageAmount" type="number">Average principal across simulations that month.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+```json Example response
+{
+  "data": [
+    {
+      "year": 2025,
+      "month": 11,
+      "count": 38,
+      "totalAmount": 7420000.00,
+      "averageAmount": 195263.16
+    },
+    {
+      "year": 2025,
+      "month": 12,
+      "count": 52,
+      "totalAmount": 10140000.00,
+      "averageAmount": 195000.00
+    },
+    {
+      "year": 2026,
+      "month": 1,
+      "count": 61,
+      "totalAmount": 12200000.00,
+      "averageAmount": 200000.00
+    }
+  ]
+}
+```
+
+---
+
+## GET /api/v1/reports/entity-selection
+
+Returns bank participation metrics — how frequently each bank was selected in simulations over the past 3 months. Only simulations with a `bankId` are counted.
+
+<Note>
+  If no bank-linked simulations exist in the past 3 months, the endpoint returns an empty `data` array.
+</Note>
+
+```bash
+curl --request GET \
+  --url https://api.urbania360.com/api/v1/reports/entity-selection \
+  --header 'Authorization: Bearer <token>'
+```
+
+**Response — 200 OK**
+
+<ResponseField name="data" type="array">
+  Bank participation entries ordered by simulation count descending.
+  <Expandable title="item properties">
+    <ResponseField name="bankName" type="string">Display name of the bank.</ResponseField>
+    <ResponseField name="count" type="integer">Number of simulations that selected this bank in the past 3 months.</ResponseField>
+    <ResponseField name="percentage" type="number">Share of bank-linked simulations represented by this bank, rounded to 2 decimal places.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+```json Example response
+{
+  "data": [
+    {
+      "bankName": "BCP",
+      "count": 124,
+      "percentage": 45.93
+    },
+    {
+      "bankName": "BBVA",
+      "count": 87,
+      "percentage": 32.22
+    },
+    {
+      "bankName": "Interbank",
+      "count": 59,
+      "percentage": 21.85
+    }
+  ]
+}
+```
+
+---
+
+## GET /api/v1/reports/property-consults-by-month
+
+Returns monthly counts of property consult events over the past 12 months, ordered chronologically.
+
+```bash
+curl --request GET \
+  --url https://api.urbania360.com/api/v1/reports/property-consults-by-month \
+  --header 'Authorization: Bearer <token>'
+```
+
+**Response — 200 OK**
+
+<ResponseField name="data" type="array">
+  Monthly property consult aggregates ordered chronologically (oldest month first).
+  <Expandable title="item properties">
+    <ResponseField name="year" type="integer">Calendar year.</ResponseField>
+    <ResponseField name="month" type="integer">Calendar month (1–12).</ResponseField>
+    <ResponseField name="count" type="integer">Number of property consult events recorded that month.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+```json Example response
+{
+  "data": [
+    {
+      "year": 2025,
+      "month": 5,
+      "count": 203
+    },
+    {
+      "year": 2025,
+      "month": 6,
+      "count": 178
+    },
+    {
+      "year": 2026,
+      "month": 4,
+      "count": 312
+    }
+  ]
+}
+```

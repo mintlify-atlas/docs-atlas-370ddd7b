@@ -1,0 +1,64 @@
+---
+title: "User roles and data access in Urbania360"
+description: "Urbania360 has three user roles — Admin, Agent, and User — each with different access to clients, properties, and simulations."
+---
+
+Every authenticated request in Urbania360 carries a role claim in the JWT. The API uses that claim to enforce row-level visibility and write access across all resources. Understanding the role model is essential before building integrations that create or query clients, simulations, or properties.
+
+## Roles
+
+| Integer value | Enum | Description |
+|---|---|---|
+| `1` | `Role.Admin` | Full system access. Can manage banks, see all users, and access all data. |
+| `2` | `Role.Agent` | Real estate agent. Can see all clients, simulations, and properties. Cannot manage banks or list all users. |
+| `3` | `Role.User` | End user. Can only access the clients and simulations they personally created. |
+
+New accounts registered through `POST /api/v1/auth/register` receive the `User` role by default.
+
+## Permissions by resource
+
+| Resource | Admin | Agent | User |
+|---|---|---|---|
+| **Clients** — list/get | All clients | All clients | Only clients where `CreatedByUserId == currentUserId` |
+| **Clients** — create/update/delete | Yes | Yes | Yes (own clients only) |
+| **Simulations** — list/get | All simulations | All simulations | Only simulations for their own clients |
+| **Simulations** — create | Yes | Yes | Yes |
+| **Simulations** — delete | Any simulation | Any simulation | Only for their own clients |
+| **Properties** — list/get | Yes | Yes | Yes |
+| **Properties** — create | Yes | Yes | Yes |
+| **Properties** — update/delete | Yes | Yes | No (403) |
+| **Banks** — list/get | Yes | Yes | Yes |
+| **Banks** — create/update/delete | Yes | No (403) | No (403) |
+| **Reports** | Yes | Yes | Yes |
+| **Users** — list all | Yes | No | No |
+| **Users** — update profile | Any user | Own profile only | Own profile only |
+
+## Seed admin account
+
+A default administrator is seeded on first startup:
+
+```text
+Email:    admin@urbania360.com
+Password: Password123!
+```
+
+Use this account to bootstrap roles, create banks, and invite other users.
+
+## How role affects simulation visibility
+
+Simulation scoping is enforced in `SimulationsController.cs` at query time, not at the database level.
+
+**For `Role.User`**, the query adds a filter on the client's owner:
+
+```csharp
+// User role: only simulations belonging to clients created by this user
+query = query.Where(s => s.Client.CreatedByUserId == userId);
+```
+
+**For `Role.Admin` and `Role.Agent`**, no filter is applied — all simulations are returned.
+
+The same check runs on `GET /api/v1/simulations/{id}` and `DELETE /api/v1/simulations/{id}`: if the simulation's client was not created by the requesting user, the API returns `403 Forbidden`.
+
+<Warning>
+Requesting a resource outside your role's scope returns `403 Forbidden`, not `404 Not Found`. This applies to simulation detail, client detail, user profile updates, and bank mutations. Do not infer that a 403 means the resource does not exist.
+</Warning>

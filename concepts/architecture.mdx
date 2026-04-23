@@ -1,0 +1,95 @@
+---
+title: "Clean Architecture in Urbania360 API"
+description: "Urbania360 uses a three-layer Clean Architecture: Domain entities, Infrastructure services, and API controllers with DTOs."
+---
+
+Urbania360 is structured around Clean Architecture principles, which keeps domain logic independent of frameworks, databases, and delivery mechanisms. Dependencies only flow inward — the API layer depends on Infrastructure, and Infrastructure depends on Domain, never the other way around.
+
+## The three layers
+
+| Layer | Assembly | Contents |
+|---|---|---|
+| **Domain** | `Urbania360.Domain` | Entities, Enums — no external dependencies |
+| **Infrastructure** | `Urbania360.Infrastructure` | DbContext, EF Core migrations, services (`IJwtTokenService`, `IMortgageCalculatorService`) |
+| **API** | `Urbania360.Api` | Controllers, DTOs, AutoMapper profiles, FluentValidation validators |
+
+### Domain layer
+
+The Domain layer contains the core business objects and has zero external package dependencies. It defines what the system _is_.
+
+**Entities** (`Urbania360.Domain/Entities/`):
+
+<CardGroup cols={2}>
+  <Card title="User" icon="user">
+    System user with role, BCrypt-hashed password, and soft-delete via `IsActive`.
+  </Card>
+  <Card title="Client" icon="address-book">
+    A mortgage client created by a user. Scoped by `CreatedByUserId`.
+  </Card>
+  <Card title="Property" icon="house">
+    Real estate listing with code, location, type, price, and currency.
+  </Card>
+  <Card title="LoanSimulation" icon="calculator">
+    A full mortgage simulation record including all rate inputs and cached financial results.
+  </Card>
+  <Card title="Bank" icon="building-columns">
+    Bank entity storing TEA and TNA annual rates used in simulations.
+  </Card>
+  <Card title="ActivityLog" icon="clipboard-list">
+    Append-only audit record for every mutation. Uses `BIGINT IDENTITY` for high-volume writes.
+  </Card>
+  <Card title="AmortizationItem" icon="table">
+    One row of a French amortization schedule, linked to a `LoanSimulation`.
+  </Card>
+  <Card title="PropertyImage" icon="image">
+    Image URL associated with a property listing.
+  </Card>
+  <Card title="PropertyConsult" icon="eye">
+    Records each time an authenticated user views a property detail page.
+  </Card>
+  <Card title="UserPreference" icon="sliders">
+    Per-user defaults for currency and rate type.
+  </Card>
+</CardGroup>
+
+**Enums** (`Urbania360.Domain/Enums/`): `Role`, `GraceType`, `RateType`, `Currency`, `PropertyType`.
+
+### Infrastructure layer
+
+The Infrastructure layer wires up persistence and cross-cutting services:
+
+- **`UrbaniaDbContext`** — Entity Framework Core DbContext with all entity mappings and migrations.
+- **`IJwtTokenService`** — Issues and validates JWT bearer tokens.
+- **`IMortgageCalculatorService`** — Implements French amortization with TEA/TNA rate conversion, grace periods, insurance, and financial indicators (see [Mortgage calculator](/concepts/mortgage-calculator)).
+
+### API layer
+
+The API layer exposes HTTP endpoints and handles translation between the wire format and domain objects:
+
+- **Controllers** — One controller per aggregate root (`AuthController`, `ClientsController`, `SimulationsController`, `PropertiesController`, `BanksController`, `UsersController`, `ReportsController`).
+- **DTOs** — Request and response objects validated with FluentValidation; never expose entity internals directly.
+- **AutoMapper profiles** — Map between entities and DTOs, keeping controllers free of manual property assignments.
+
+## Request data flow
+
+<Steps>
+  <Step title="HTTP request arrives">
+    The request reaches the appropriate controller action in `Urbania360.Api`.
+  </Step>
+  <Step title="DTO validation">
+    FluentValidation validators run against the incoming request DTO. Invalid requests are rejected with `400 Bad Request` before any business logic executes.
+  </Step>
+  <Step title="Authorization check">
+    ASP.NET Core's `[Authorize]` attributes and role claims are evaluated. Unauthorized requests receive `401` or `403`.
+  </Step>
+  <Step title="DbContext query">
+    The controller calls `UrbaniaDbContext` (or an injected service like `IMortgageCalculatorService`) to read or write data.
+  </Step>
+  <Step title="Response mapping">
+    AutoMapper translates the entity or service result into a response DTO, which is serialized as JSON.
+  </Step>
+</Steps>
+
+<Note>
+Activity logging is automatic on all mutating operations (POST, PUT, DELETE). Every controller that writes data appends an `ActivityLog` entry to the same `SaveChangesAsync` call, so the log and the mutation are always committed atomically.
+</Note>

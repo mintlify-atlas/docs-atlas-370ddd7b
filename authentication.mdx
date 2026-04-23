@@ -1,0 +1,127 @@
+---
+title: "How to authenticate requests to the Urbania360 API"
+description: "Learn how to obtain a JWT bearer token by registering or logging in, then pass it in the Authorization header to access protected Urbania360 API endpoints."
+---
+
+Urbania360 API uses JSON Web Tokens (JWT) with the HS256 algorithm to authenticate requests. Every protected endpoint requires a valid `Bearer` token in the `Authorization` header. Tokens are issued when you register a new account or log in with an existing one, and they expire after 12 hours.
+
+## Get a token
+
+There are two ways to obtain a token depending on whether you already have an account.
+
+### Register a new account
+
+If you do not have an account yet, create one with `POST /api/v1/auth/register`. The role assigned to new accounts defaults to `User`.
+
+```bash cURL
+curl --request POST \
+  --url https://localhost:7164/api/v1/auth/register \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "username": "jane",
+    "email": "jane@example.com",
+    "password": "Password123!"
+  }'
+```
+
+<Note>
+  Usernames and email addresses must be unique. Attempting to register with a duplicate username or email returns a `409 Conflict` response.
+</Note>
+
+### Log in with an existing account
+
+If you already have an account, send your credentials to `POST /api/v1/auth/login`:
+
+```bash cURL
+curl --request POST \
+  --url https://localhost:7164/api/v1/auth/login \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "email": "admin@urbania360.com",
+    "password": "Password123!"
+  }'
+```
+
+A successful response returns the token and the authenticated user's profile:
+
+```json Response
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "user": {
+    "id": "...",
+    "username": "admin",
+    "email": "admin@urbania360.com",
+    "role": "Admin"
+  }
+}
+```
+
+Copy the `token` value — you'll need it for every subsequent request.
+
+## Use the token
+
+Pass the token in the `Authorization` header using the `Bearer` scheme:
+
+```bash cURL
+curl --request GET \
+  --url https://localhost:7164/api/v1/clients \
+  --header 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
+```
+
+All protected endpoints return `401 Unauthorized` if the header is missing or the token is invalid.
+
+<Warning>
+  Tokens expire after **12 hours**. After expiry, requests return `401 Unauthorized`. Log in again to obtain a new token. There is no refresh token mechanism — re-authentication is required.
+</Warning>
+
+## Authorize in Swagger UI
+
+The Swagger UI at `/swagger` supports JWT authorization so you can try protected endpoints directly in the browser.
+
+<Tip>
+  1. Open `https://localhost:7164/swagger` in your browser.
+  2. Call `POST /api/v1/auth/login` to get your token.
+  3. Click the **Authorize** button (lock icon) at the top right of the Swagger UI.
+  4. In the **Value** field, enter `Bearer ` followed by your token, then click **Authorize**.
+  5. All subsequent requests in the Swagger UI will include your token automatically.
+</Tip>
+
+## Roles and data visibility
+
+The `role` field in the token response determines what data is accessible. Urbania360 uses three roles:
+
+| Role | Description |
+|---|---|
+| `Admin` | Full access to all resources across all users |
+| `Agent` | Access to clients and simulations they own |
+| `User` | Access limited to their own profile and simulations |
+
+<Note>
+  Endpoints for clients and simulations return only records owned by the authenticated user unless the caller has the `Admin` role. The role is embedded in the JWT and validated on every request — no additional setup is required.
+</Note>
+
+## Your profile and preferences
+
+After authenticating, you can retrieve your own user profile and update default preferences:
+
+- `GET /api/v1/settings/profile` — returns your full user profile including preferences
+- `PUT /api/v1/settings/preferences` — updates default currency and rate type preferences
+
+```bash
+curl --request PUT \
+  --url https://your-api/api/v1/settings/preferences \
+  --header 'Authorization: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{"defaultCurrency": 1, "defaultRateType": 1}'
+```
+
+`defaultCurrency`: `1` = PEN, `2` = USD. `defaultRateType`: `1` = TEA, `2` = TNA.
+
+## Common errors
+
+| Status | Cause | Resolution |
+|---|---|---|
+| `401 Unauthorized` | Missing, expired, or invalid token | Log in again to get a fresh token |
+| `401 Unauthorized` | Incorrect email or password on login | Verify credentials and try again |
+| `409 Conflict` | Username or email already registered | Use a different username or email |
+| `403 Forbidden` | Token is valid but the role lacks permission | Use an account with the required role |

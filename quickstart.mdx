@@ -1,80 +1,160 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: "Urbania360 API quickstart: set up and make your first call"
+description: "Learn how to install prerequisites, configure appsettings.json, run EF Core migrations, and make your first authenticated request in under 10 minutes."
 ---
 
-## Get started in three steps
+This quickstart walks you through cloning the repository, configuring your local environment, running database migrations, starting the API, and making your first authenticated request — all in under 10 minutes.
 
-Get your documentation site running locally and make your first customization.
+## Prerequisites
 
-### Step 1: Set up your local environment
+Before you begin, make sure you have the following installed:
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+- [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)
+- SQL Server or Azure SQL (local instance or connection string to a remote server)
+- Git
 
-### Step 2: Deploy your changes
+## Set up and run
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+<Steps>
+  <Step title="Clone the repository">
+    Clone the Urbania360 backend repository and navigate into it:
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+    ```bash
+    git clone https://github.com/Finanzas-Appweb/backend-app.git
+    cd backend-app
+    ```
+  </Step>
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+  <Step title="Configure appsettings.json">
+    Open `Urbania360.Api/appsettings.json` and update the connection string and JWT settings with your own values:
 
-### Step 3: Go live
+    ```json appsettings.json
+    {
+      "ConnectionStrings": {
+        "DefaultConnection": "Server=your-server;Database=Urbania360;User Id=your-user;Password=your-password;TrustServerCertificate=true;"
+      },
+      "Jwt": {
+        "Key": "your-secret-key-minimum-32-characters-for-hs256",
+        "Issuer": "Urbania360",
+        "Audience": "Urbania360"
+      }
+    }
+    ```
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+    <Warning>
+      The JWT key must be at least 32 characters long. Shorter keys will cause the API to fail on startup. Never commit a real secret to source control.
+    </Warning>
+
+    <Note>
+      `TrustServerCertificate=true` is required when connecting to a local SQL Server instance without a trusted TLS certificate. Remove it in production environments where the certificate is properly trusted.
+    </Note>
+  </Step>
+
+  <Step title="Restore dependencies and build">
+    Restore NuGet packages and verify the project builds without errors:
+
+    ```bash
+    dotnet restore
+    dotnet build
+    ```
+  </Step>
+
+  <Step title="Run EF Core migrations">
+    Apply the database schema to your SQL Server instance. The startup project is `Urbania360.Api` and the migrations project is `Urbania360.Infrastructure`:
+
+    ```bash
+    dotnet ef database update -s Urbania360.Api -p Urbania360.Infrastructure
+    ```
+
+    <Note>
+      If the `dotnet ef` tool is not installed, run `dotnet tool install --global dotnet-ef` first.
+    </Note>
+
+    This creates the `Urbania360` database and seeds it with an initial admin account.
+  </Step>
+
+  <Step title="Start the API">
+    Run the API from the `Urbania360.Api` project:
+
+    ```bash
+    dotnet run --project Urbania360.Api
+    ```
+
+    Once running, the API is available at:
+
+    - **HTTPS**: `https://localhost:7164`
+    - **HTTP**: `http://localhost:5294`
+
+    <Tip>
+      The root path `/` redirects automatically to `/swagger`, so opening either base URL in a browser takes you straight to the Swagger UI.
+    </Tip>
+  </Step>
+</Steps>
+
+## Explore the Swagger UI
+
+After starting the API, open your browser and go to:
+
+```
+https://localhost:7164/swagger
+```
+
+The Swagger UI lists every endpoint grouped by resource — Auth, Clients, Properties, Simulations, Banks, and Reports. You can try requests directly from the browser once you authorize with a token.
+
+## Make your first API call
+
+A seeded admin account is created automatically when you run migrations. Use it to obtain your first JWT token.
+
+**Seed credentials:**
+- Email: `admin@urbania360.com`
+- Password: `Password123!`
+
+Send a POST request to the login endpoint:
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://localhost:7164/api/v1/auth/login \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "email": "admin@urbania360.com",
+    "password": "Password123!"
+  }'
+```
+
+```json Request body
+{
+  "email": "admin@urbania360.com",
+  "password": "Password123!"
+}
+```
+
+</CodeGroup>
+
+A successful response returns a JWT token and the authenticated user's details:
+
+```json Response
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "user": {
+    "id": "...",
+    "username": "admin",
+    "email": "admin@urbania360.com",
+    "role": "Admin"
+  }
+}
+```
+
+Copy the `token` value. You'll pass it as a `Bearer` token in the `Authorization` header on all subsequent requests. See [Authentication](/authentication) for details.
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
-
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Authentication" icon="lock" href="/authentication">
+    Learn how JWT tokens work, when they expire, and how roles affect data access
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/auth/register">
+    Explore the full REST API with request and response schemas
+  </Card>
 </CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>

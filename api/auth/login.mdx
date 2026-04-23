@@ -1,0 +1,107 @@
+---
+title: "POST /api/v1/auth/login — Sign in to Urbania360"
+description: "Authenticate with email and password to receive a JWT bearer token. Tokens expire after 12 hours and must be re-issued by logging in again."
+---
+
+Use this endpoint to sign in with an existing Urbania360 account. A successful response contains a JWT bearer token that you attach to every subsequent authenticated request. Tokens are valid for 12 hours; after expiry you must call this endpoint again to obtain a new one.
+
+No authentication is required to call this endpoint.
+
+**Method:** `POST`  
+**Path:** `/api/v1/auth/login`  
+**Auth:** None
+
+## Request body
+
+<ParamField body="email" type="string" required>
+  The email address associated with the account. Must be a valid email format.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  The account password.
+</ParamField>
+
+## Response
+
+### 200 OK
+
+<ResponseField name="token" type="string" required>
+  Signed JWT bearer token valid for 12 hours. Pass this value in the `Authorization: Bearer <token>` header on every authenticated request.
+</ResponseField>
+
+<ResponseField name="user" type="object" required>
+  Profile of the authenticated user.
+
+  <Expandable title="properties">
+    <ResponseField name="id" type="string" required>
+      UUID uniquely identifying the user (e.g., `"3fa85f64-5717-4562-b3fc-2c963f66afa6"`).
+    </ResponseField>
+    <ResponseField name="fullName" type="string" required>
+      The user's full name (first name and last name concatenated).
+    </ResponseField>
+    <ResponseField name="email" type="string" required>
+      The user's registered email address.
+    </ResponseField>
+    <ResponseField name="role" type="string" required>
+      The user's role in the system (e.g., `"User"` or `"Admin"`).
+    </ResponseField>
+    <ResponseField name="phone" type="string">
+      The user's phone number, or `null` if not set.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Error responses
+
+| Status | When |
+|--------|------|
+| `400 Bad Request` | One or more fields failed validation (e.g., missing `email`, invalid email format). |
+| `401 Unauthorized` | The email/password combination is incorrect, or the account does not exist. The response body always returns `{"message": "Credenciales inválidas"}` regardless of which value was wrong, to prevent user enumeration. |
+
+## Examples
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://your-api/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@urbania360.com","password":"Password123!"}'
+```
+
+```json Request body
+{
+  "email": "admin@urbania360.com",
+  "password": "Password123!"
+}
+```
+
+</CodeGroup>
+
+```json 200 OK
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIzZmE4NWY2NC01NzE3LTQ1NjItYjNmYy0yYzk2M2Y2NmFmYTYiLCJlbWFpbCI6ImFkbWluQHVyYmFuaWEzNjAuY29tIiwicm9sZSI6IkFkbWluIiwiaWF0IjoxNzE0MDAwMDAwLCJleHAiOjE3MTQwNDMyMDB9.xyz789",
+  "user": {
+    "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+    "fullName": "Admin Urbania360",
+    "email": "admin@urbania360.com",
+    "role": "Admin",
+    "phone": null
+  }
+}
+```
+
+## Using the token
+
+Include the token in the `Authorization` header on every subsequent request that requires authentication:
+
+```bash
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+```
+
+<Warning>
+  Tokens expire after 12 hours. There is no refresh token mechanism — once a token expires, the user must sign in again to receive a new one. Build your client accordingly (e.g., detect `401` responses and redirect to login).
+</Warning>
+
+<Tip>
+  When testing in Swagger UI, click the **Authorize** button and paste the token value directly. Do not include the `Bearer` prefix — Swagger adds it automatically.
+</Tip>

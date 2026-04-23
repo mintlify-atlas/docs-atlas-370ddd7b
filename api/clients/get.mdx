@@ -1,0 +1,101 @@
+---
+title: "Get a client by ID — GET /api/v1/clients/{id}"
+description: "Retrieve a single client record by UUID. Returns 403 Forbidden if a User role attempts to access a client they did not create."
+---
+
+Fetches a single client record using its UUID. Admin and Agent users can retrieve any client. A User can only retrieve clients they originally created; attempting to access another user's client returns `403 Forbidden`.
+
+<Note>
+  Requires a valid Bearer token. The role embedded in the token determines which clients are accessible.
+</Note>
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the client to retrieve (e.g., `3fa85f64-5717-4562-b3fc-2c963f66afa6`).
+</ParamField>
+
+## Response
+
+<ResponseField name="id" type="string" required>
+  UUID of the client record.
+</ResponseField>
+
+<ResponseField name="firstName" type="string" required>
+  Client's first name. Maximum 60 characters.
+</ResponseField>
+
+<ResponseField name="lastName" type="string" required>
+  Client's last name. Maximum 60 characters.
+</ResponseField>
+
+<ResponseField name="fullName" type="string" required>
+  Computed concatenation of `firstName` and `lastName`.
+</ResponseField>
+
+<ResponseField name="email" type="string" required>
+  Client's email address.
+</ResponseField>
+
+<ResponseField name="phone" type="string">
+  Client's phone number. May be `null` if not provided.
+</ResponseField>
+
+<ResponseField name="annualIncome" type="number" required>
+  Client's declared annual income.
+</ResponseField>
+
+<ResponseField name="createdByUserName" type="string" required>
+  Username of the authenticated user who created this record.
+</ResponseField>
+
+<ResponseField name="createdAtUtc" type="string" required>
+  ISO 8601 timestamp (UTC) of when the record was created.
+</ResponseField>
+
+## Errors
+
+| Status | Description |
+| ------ | ----------- |
+| `404 Not Found` | No client exists with the given `id`. |
+| `403 Forbidden` | The authenticated User does not own this client record. |
+
+<Warning>
+  A `403` response does not reveal whether the client exists. Users should not infer client ownership from this error alone.
+</Warning>
+
+## Example
+
+<RequestExample>
+
+```bash cURL
+curl --request GET \
+  --url "https://api.urbania360.com/api/v1/clients/3fa85f64-5717-4562-b3fc-2c963f66afa6" \
+  --header "Authorization: Bearer <token>"
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "firstName": "María",
+  "lastName": "García",
+  "fullName": "María García",
+  "email": "maria.garcia@example.com",
+  "phone": "+51 987 654 321",
+  "annualIncome": 48000.00,
+  "createdByUserName": "agente01",
+  "createdAtUtc": "2026-03-15T10:23:45Z"
+}
+```
+
+```json 404
+{
+  "message": "Cliente no encontrado"
+}
+```
+
+</ResponseExample>

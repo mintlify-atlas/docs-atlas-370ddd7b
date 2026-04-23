@@ -1,0 +1,119 @@
+---
+title: "Create a client — POST /api/v1/clients"
+description: "Create a new client record linked to the authenticated user. Accepts name, email, phone, and annual income. Returns 201 with the created client."
+---
+
+Creates a new client and automatically associates it with the authenticated user's account. The `createdByUserName` field in the response reflects the token owner. An activity log entry is recorded on every successful creation.
+
+<Note>
+  Requires a valid Bearer token. The new client is linked to the user identified by the JWT regardless of role.
+</Note>
+
+## Request body
+
+<ParamField body="firstName" type="string" required placeholder="Max 60 characters">
+  Client's first name. Required. Maximum 60 characters.
+</ParamField>
+
+<ParamField body="lastName" type="string" required placeholder="Max 60 characters">
+  Client's last name. Required. Maximum 60 characters.
+</ParamField>
+
+<ParamField body="email" type="string" required placeholder="Max 100 characters">
+  Client's email address. Must be a valid email format. Maximum 100 characters.
+</ParamField>
+
+<ParamField body="phone" type="string" placeholder="Max 20 characters">
+  Client's phone number. Optional. Maximum 20 characters.
+</ParamField>
+
+<ParamField body="annualIncome" type="number" required placeholder="> 0">
+  Client's annual income. Required. Must be greater than 0.
+</ParamField>
+
+## Response
+
+On success the API returns `201 Created` with the full client object in the body and a `Location` header pointing to the new resource.
+
+<ResponseField name="id" type="string" required>
+  UUID assigned to the newly created client.
+</ResponseField>
+
+<ResponseField name="firstName" type="string" required>
+  Client's first name as submitted.
+</ResponseField>
+
+<ResponseField name="lastName" type="string" required>
+  Client's last name as submitted.
+</ResponseField>
+
+<ResponseField name="fullName" type="string" required>
+  Computed concatenation of `firstName` and `lastName`.
+</ResponseField>
+
+<ResponseField name="email" type="string" required>
+  Client's email address as submitted.
+</ResponseField>
+
+<ResponseField name="phone" type="string">
+  Client's phone number. `null` if not provided.
+</ResponseField>
+
+<ResponseField name="annualIncome" type="number" required>
+  Client's annual income as submitted.
+</ResponseField>
+
+<ResponseField name="createdByUserName" type="string" required>
+  Username of the authenticated user who created this record.
+</ResponseField>
+
+<ResponseField name="createdAtUtc" type="string" required>
+  ISO 8601 timestamp (UTC) recorded at the moment of creation.
+</ResponseField>
+
+## Example
+
+<RequestExample>
+
+```bash cURL
+curl --request POST \
+  --url "https://api.urbania360.com/api/v1/clients" \
+  --header "Authorization: Bearer <token>" \
+  --header "Content-Type: application/json" \
+  --data '{
+    "firstName": "María",
+    "lastName": "García",
+    "email": "maria.garcia@example.com",
+    "phone": "+51 987 654 321",
+    "annualIncome": 48000.00
+  }'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 201
+{
+  "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "firstName": "María",
+  "lastName": "García",
+  "fullName": "María García",
+  "email": "maria.garcia@example.com",
+  "phone": "+51 987 654 321",
+  "annualIncome": 48000.00,
+  "createdByUserName": "agente01",
+  "createdAtUtc": "2026-04-23T14:05:00Z"
+}
+```
+
+```json 400
+{
+  "errors": {
+    "firstName": ["El nombre es requerido"],
+    "annualIncome": ["Los ingresos anuales deben ser mayor a 0"]
+  }
+}
+```
+
+</ResponseExample>

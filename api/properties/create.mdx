@@ -1,0 +1,141 @@
+---
+title: "Create a property — POST /api/v1/properties"
+description: "Create a new real estate property listing with code, title, address, type, price, and optional images. Returns 409 if the code already exists."
+---
+
+Creates a new real estate property listing. The authenticated user is recorded as the creator. Optionally attach one or more image URLs at creation time. The endpoint returns `409 Conflict` if a property with the same `code` already exists in the system.
+
+<Note>
+  This endpoint is accessible to users with the `Admin`, `Agent`, or `User` role. All roles can create listings, but only `Admin` and `Agent` can subsequently update or delete them.
+</Note>
+
+## Request body
+
+<ParamField body="code" type="string" required>
+  Unique property code (e.g. `P0001`). Max 20 characters. Must be unique across all properties — a `409` is returned if it already exists.
+</ParamField>
+
+<ParamField body="title" type="string" required>
+  Display title of the property. Max 200 characters.
+</ParamField>
+
+<ParamField body="description" type="string">
+  Detailed description of the property. Optional. Max 1000 characters.
+</ParamField>
+
+<ParamField body="address" type="string" required>
+  Full street address of the property. Max 300 characters.
+</ParamField>
+
+<ParamField body="district" type="string" required>
+  District where the property is located. Max 100 characters.
+</ParamField>
+
+<ParamField body="province" type="string" required>
+  Province where the property is located. Max 100 characters.
+</ParamField>
+
+<ParamField body="type" type="number" required>
+  Property type enum value. Accepted values:
+
+  | Value | Label |
+  |-------|-------|
+  | `1` | Casa |
+  | `2` | Departamento |
+  | `3` | Terreno |
+  | `4` | Oficina |
+  | `99` | Otro |
+</ParamField>
+
+<ParamField body="areaM2" type="number" required>
+  Area in square meters. Must be greater than `0`.
+</ParamField>
+
+<ParamField body="price" type="number" required>
+  Listing price. Must be greater than `0`.
+</ParamField>
+
+<ParamField body="currency" type="number" required>
+  Currency enum value. Accepted values:
+
+  | Value | Label |
+  |-------|-------|
+  | `1` | PEN (Peruvian sol) |
+  | `2` | USD (US dollar) |
+</ParamField>
+
+<ParamField body="imagesUrl" type="string[]">
+  Array of publicly accessible image URLs to associate with the property. Pass an empty array `[]` if no images are available at creation time.
+</ParamField>
+
+## Response
+
+Returns `201 Created` with a `PropertyResponse` object (same shape as [Get a property](/api/properties/get)) and a `Location` header pointing to the new resource.
+
+Returns `409 Conflict` if the `code` already belongs to another property.
+
+<RequestExample>
+
+```bash cURL
+curl --request POST \
+  --url "https://api.urbania360.com/api/v1/properties" \
+  --header "Authorization: Bearer YOUR_TOKEN" \
+  --header "Content-Type: application/json" \
+  --data '{
+    "code": "P0042",
+    "title": "Casa amplia en San Borja",
+    "description": "Casa de dos pisos con jardín y cochera para dos vehículos.",
+    "address": "Jr. Los Pinos 456, San Borja",
+    "district": "San Borja",
+    "province": "Lima",
+    "type": 1,
+    "areaM2": 210.00,
+    "price": 480000.00,
+    "currency": 2,
+    "imagesUrl": [
+      "https://cdn.urbania360.com/images/p0042-front.jpg",
+      "https://cdn.urbania360.com/images/p0042-garden.jpg"
+    ]
+  }'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 201
+{
+  "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "code": "P0042",
+  "title": "Casa amplia en San Borja",
+  "description": "Casa de dos pisos con jardín y cochera para dos vehículos.",
+  "address": "Jr. Los Pinos 456, San Borja",
+  "district": "San Borja",
+  "province": "Lima",
+  "type": 1,
+  "areaM2": 210.00,
+  "price": 480000.00,
+  "currency": 2,
+  "createdBy": "Maria Torres",
+  "createdAtUtc": "2026-04-23T10:15:00Z",
+  "images": [
+    {
+      "id": 10,
+      "url": "https://cdn.urbania360.com/images/p0042-front.jpg"
+    },
+    {
+      "id": 11,
+      "url": "https://cdn.urbania360.com/images/p0042-garden.jpg"
+    }
+  ],
+  "consultsCount": 0
+}
+```
+
+```json 409
+{
+  "message": "El código de propiedad ya existe"
+}
+```
+
+</ResponseExample>

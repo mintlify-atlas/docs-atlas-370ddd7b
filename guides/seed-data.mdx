@@ -1,0 +1,194 @@
+---
+title: "Seed and test data in Urbania360 API"
+description: "Urbania360 seeds an admin user, bank catalog, and sample properties on first run. Learn what data is available for testing."
+---
+
+Urbania360 automatically seeds a baseline dataset the first time the application starts against an empty database. The seeding logic lives in `Urbania360.Infrastructure/Data/AppDbInitializer.cs` and is invoked during application startup via `AppDbInitializer.SeedAsync(app.Services)`. It is idempotent: if any `Users` rows already exist, the entire seed routine is skipped, so restarting the application never duplicates data.
+
+## When seeding runs
+
+On startup, the initializer:
+
+1. Calls `context.Database.EnsureCreatedAsync()` to create the database if it does not exist.
+2. Checks `context.Users.AnyAsync()`. If users are present, it returns immediately.
+3. Otherwise, inserts all seed data within a single application scope and saves changes in batches.
+
+<Note>
+  Because seeding is gated on the presence of any user record, it will not run if you have applied migrations to a database that already has users — even if other tables (banks, properties, clients) are empty. If you need to re-seed a partially populated database, truncate the `Users` table first (in development only).
+</Note>
+
+---
+
+## Seed users
+
+Two users are created on first run:
+
+| Field | Admin | Agent |
+|---|---|---|
+| `Username` | `admin` | `agente` |
+| `FirstName` | `Administrador` | `Carlos` |
+| `LastName` | `Sistema` | `Agente` |
+| `Email` | `admin@urbania360.com` | `agente@urbania360.com` |
+| `Password` | `Password123!` | `Password123!` |
+| `Role` | `Admin` | `Agent` |
+| `Phone` | `+51999999999` | `+51988888888` |
+| `DNI` | `12345678` | `87654321` |
+
+Both users are created with `IsActive = true` and passwords hashed with BCrypt. A `UserPreference` record is created for each user with `DefaultCurrency = PEN` and `DefaultRateType = TEA`.
+
+### Authenticating with the admin user
+
+```json
+POST /api/v1/auth/login
+{
+  "email": "admin@urbania360.com",
+  "password": "Password123!"
+}
+```
+
+Copy the `token` from the response. In Swagger UI, click **Authorize** and enter `Bearer <token>`.
+
+---
+
+## Seed banks
+
+Three banks are seeded with realistic Peruvian mortgage rates:
+
+| Bank | Description | TEA | TNA |
+|---|---|---|---|
+| BCP | Banco de Crédito del Perú | 8.50% | 8.17% |
+| Interbank | Banco Internacional del Perú | 8.90% | 8.54% |
+| Scotiabank | Scotiabank Perú | 9.20% | 8.80% |
+
+Both `AnnualRateTea` and `AnnualRateTna` are stored as `decimal(6,4)` (e.g., `0.0850` for 8.50%). The `EffectiveFrom` date is set to the moment of seeding (`DateTime.UtcNow`).
+
+Use these banks when creating loan simulations. The simulation engine selects the bank's stored rate and ignores any manually provided TEA/TNA when a `BankId` is supplied.
+
+---
+
+## Seed properties
+
+Four demo properties are created, all priced in USD and attributed to the admin user:
+
+| Code | Title | Type | District | Area (m²) | Price (USD) |
+|---|---|---|---|---|---|
+| P0001 | Casa moderna en San Borja | Casa | San Borja, Lima | 180.50 | $350,000 |
+| P0002 | Departamento en Miraflores | Departamento | Miraflores, Lima | 95.00 | $280,000 |
+| P0003 | Oficina en San Isidro | Oficina | San Isidro, Lima | 120.00 | $450,000 |
+| P0004 | Terreno en Pachacamac | Terreno | Pachacamac, Lima | 500.00 | $180,000 |
+
+Each property includes a `Description` field (up to 1,000 characters) added in the `AddTnaAndPropertyDescription` migration. Example:
+
+- **P0001**: "Hermosa casa de 2 pisos con acabados de primera, 4 dormitorios, 3 baños completos, sala-comedor amplio, cocina equipada, jardín interior, cochera para 2 autos. Zona residencial con parques cercanos y excelente seguridad."
+- **P0002**: "Moderno departamento con vista al mar, 3 dormitorios, 2 baños, terraza amplia, acabados de lujo. Edificio con áreas comunes, piscina, gimnasio y seguridad 24/7. A pocas cuadras del Malecón y centros comerciales."
+- **P0003**: "Oficina prime en el centro financiero de Lima. Espacio amplio y luminoso ideal para corporativos. Edificio A+ con certificación LEED, lobby ejecutivo, estacionamientos en sótano, sala de reuniones compartida."
+- **P0004**: "Extenso terreno en zona de expansión urbana, ideal para proyecto inmobiliario o casa de campo. Cuenta con acceso a servicios básicos, cercanía a la Panamericana Sur y vista a las lomas. Documentación saneada."
+
+Property codes are unique (`IX_Properties_Code` unique index). The seeder creates `PropertyConsult` records for these properties to populate the `GET /api/v1/reports/most-consulted-properties` report endpoint with realistic data.
+
+---
+
+## Seed clients
+
+Three demo clients are inserted, all created by the admin user:
+
+| Name | Email | Phone | Annual Income (USD) |
+|---|---|---|---|
+| Juan Carlos Pérez García | juan.perez@email.com | +51987654321 | $60,000 |
+| María Elena Rodríguez Vásquez | maria.rodriguez@email.com | +51976543210 | $45,000 |
+| Carlos Alberto Mendoza Silva | carlos.mendoza@email.com | +51965432109 | $80,000 |
+
+These clients can be referenced when creating loan simulations via `POST /api/v1/simulations`.
+
+---
+
+## Seed activity logs
+
+Two `ActivityLog` entries are seeded to populate audit history:
+
+| Action | Entity | Created |
+|---|---|---|
+| `Create` | `Client` | 10 days before startup |
+| `Create` | `Property` | 5 days before startup |
+
+Activity logs use a `bigint IDENTITY` primary key and are designed for high-volume writes. The seeded records ensure `GET /api/v1/reports/summary` returns non-zero values on a fresh install.
+
+---
+
+## Using seed data for testing
+
+<Steps>
+  <Step title="Log in as admin">
+    ```json
+    POST /api/v1/auth/login
+    {
+      "email": "admin@urbania360.com",
+      "password": "Password123!"
+    }
+    ```
+    Copy the `token` from the response.
+  </Step>
+  <Step title="Authorize in Swagger">
+    Open `http://localhost:5294/swagger` (or your deployed URL + `/swagger`), click **Authorize**, and enter:
+
+    ```
+    Bearer eyJhbGciOiJIUzI1NiIs...
+    ```
+  </Step>
+  <Step title="Try the clients endpoint">
+    ```
+    GET /api/v1/clients
+    ```
+    Returns the three seeded clients with pagination.
+  </Step>
+  <Step title="Try the reports endpoint">
+    ```
+    GET /api/v1/reports/summary
+    GET /api/v1/reports/most-consulted-properties
+    ```
+    Returns aggregates populated by the seeded property consults and activity logs.
+  </Step>
+  <Step title="Create a loan simulation">
+    Use one of the seeded client IDs and a seeded bank ID (1 = BCP, 2 = Interbank, 3 = Scotiabank):
+
+    ```json
+    POST /api/v1/simulations
+    {
+      "clientId": "<client-guid>",
+      "propertyId": "<property-guid>",
+      "bankId": 1,
+      "rateType": 1,
+      "principal": 250000,
+      "currency": 1,
+      "termMonths": 240,
+      "graceType": 0,
+      "graceMonths": 0,
+      "startDate": "2025-12-01",
+      "applyMiViviendaBonus": false,
+      "lifeInsuranceRateMonthly": 0.0004,
+      "riskInsuranceRateAnnual": 0.003,
+      "feesMonthly": 15.00
+    }
+    ```
+  </Step>
+</Steps>
+
+---
+
+## Updating existing data after migration
+
+If you deployed Urbania360 before the `AddTnaAndPropertyDescription` migration (2025-11-25) and your bank rows have `NULL` in `AnnualRateTna`, run `Scripts/UpdateBanksTna.sql` to backfill the values:
+
+```sql
+-- Scripts/UpdateBanksTna.sql
+UPDATE Banks SET AnnualRateTna = 0.0817 WHERE Name = 'BCP'       AND AnnualRateTna IS NULL;
+UPDATE Banks SET AnnualRateTna = 0.0854 WHERE Name = 'Interbank'  AND AnnualRateTna IS NULL;
+UPDATE Banks SET AnnualRateTna = 0.0880 WHERE Name = 'Scotiabank' AND AnnualRateTna IS NULL;
+UPDATE Banks SET AnnualRateTna = 0.0836 WHERE Name = 'BBVA'       AND AnnualRateTna IS NULL;
+UPDATE Banks SET AnnualRateTna = 0.0909 WHERE Name = 'Pichincha'  AND AnnualRateTna IS NULL;
+
+-- Verify
+SELECT Id, Name, AnnualRateTea, AnnualRateTna FROM Banks;
+```
+
+Run this script once via Azure Data Studio, SQL Server Management Studio, or your CI pipeline's SQL step. The `AND AnnualRateTna IS NULL` guard makes it safe to re-run.

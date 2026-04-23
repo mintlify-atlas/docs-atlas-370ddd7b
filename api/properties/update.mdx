@@ -1,0 +1,159 @@
+---
+title: "Update a property — PUT /api/v1/properties/{id}"
+description: "Update property details and sync its image list. Only Admins and Agents can update properties. Images not in the new list are removed."
+---
+
+Replaces the fields of an existing property with the values provided in the request body. This is a full replacement — all fields must be supplied. The image list is **synchronized**: images whose URLs are absent from `imagesUrl` are deleted from the database, and new URLs are added. Existing URLs that are included again are left untouched.
+
+<Warning>
+  This endpoint requires the `Admin` or `Agent` role. Requests from users with the `User` role will receive a `403 Forbidden` response.
+</Warning>
+
+<Note>
+  **Image sync behavior:** The `imagesUrl` array is treated as the authoritative list of images after the update. Any existing image whose URL is not present in the new array is permanently removed from the database. Send the complete desired image list every time you call this endpoint.
+</Note>
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the property to update.
+</ParamField>
+
+## Request body
+
+<ParamField body="code" type="string" required>
+  Unique property code. Max 20 characters. Must be unique — returns `409` if another property already uses this code.
+</ParamField>
+
+<ParamField body="title" type="string" required>
+  Display title of the property. Max 200 characters.
+</ParamField>
+
+<ParamField body="description" type="string">
+  Detailed description. Optional. Max 1000 characters. Pass `null` to clear an existing description.
+</ParamField>
+
+<ParamField body="address" type="string" required>
+  Full street address. Max 300 characters.
+</ParamField>
+
+<ParamField body="district" type="string" required>
+  District where the property is located. Max 100 characters.
+</ParamField>
+
+<ParamField body="province" type="string" required>
+  Province where the property is located. Max 100 characters.
+</ParamField>
+
+<ParamField body="type" type="number" required>
+  Property type enum value. Accepted values:
+
+  | Value | Label |
+  |-------|-------|
+  | `1` | Casa |
+  | `2` | Departamento |
+  | `3` | Terreno |
+  | `4` | Oficina |
+  | `99` | Otro |
+</ParamField>
+
+<ParamField body="areaM2" type="number" required>
+  Area in square meters. Must be greater than `0`.
+</ParamField>
+
+<ParamField body="price" type="number" required>
+  Listing price. Must be greater than `0`.
+</ParamField>
+
+<ParamField body="currency" type="number" required>
+  Currency enum value. Accepted values:
+
+  | Value | Label |
+  |-------|-------|
+  | `1` | PEN (Peruvian sol) |
+  | `2` | USD (US dollar) |
+</ParamField>
+
+<ParamField body="imagesUrl" type="string[]" required>
+  Complete list of image URLs that should exist after the update. URLs not present here are deleted. Pass an empty array `[]` to remove all images.
+</ParamField>
+
+## Response
+
+Returns `200 OK` with the updated `PropertyResponse` on success.
+
+Returns `404 Not Found` if no property with the given `id` exists.
+
+Returns `409 Conflict` if the `code` is already used by a different property.
+
+<RequestExample>
+
+```bash cURL
+curl --request PUT \
+  --url "https://api.urbania360.com/api/v1/properties/a1b2c3d4-e5f6-7890-abcd-ef1234567890" \
+  --header "Authorization: Bearer YOUR_TOKEN" \
+  --header "Content-Type: application/json" \
+  --data '{
+    "code": "P0042",
+    "title": "Casa amplia en San Borja — precio rebajado",
+    "description": "Casa de dos pisos con jardín, cochera y cuarto de servicio.",
+    "address": "Jr. Los Pinos 456, San Borja",
+    "district": "San Borja",
+    "province": "Lima",
+    "type": 1,
+    "areaM2": 210.00,
+    "price": 450000.00,
+    "currency": 2,
+    "imagesUrl": [
+      "https://cdn.urbania360.com/images/p0042-front.jpg",
+      "https://cdn.urbania360.com/images/p0042-kitchen.jpg"
+    ]
+  }'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "code": "P0042",
+  "title": "Casa amplia en San Borja — precio rebajado",
+  "description": "Casa de dos pisos con jardín, cochera y cuarto de servicio.",
+  "address": "Jr. Los Pinos 456, San Borja",
+  "district": "San Borja",
+  "province": "Lima",
+  "type": 1,
+  "areaM2": 210.00,
+  "price": 450000.00,
+  "currency": 2,
+  "createdBy": "Maria Torres",
+  "createdAtUtc": "2026-04-23T10:15:00Z",
+  "images": [
+    {
+      "id": 10,
+      "url": "https://cdn.urbania360.com/images/p0042-front.jpg"
+    },
+    {
+      "id": 12,
+      "url": "https://cdn.urbania360.com/images/p0042-kitchen.jpg"
+    }
+  ],
+  "consultsCount": 3
+}
+```
+
+```json 404
+{
+  "message": "Propiedad no encontrada"
+}
+```
+
+```json 409
+{
+  "message": "El código de propiedad ya existe"
+}
+```
+
+</ResponseExample>

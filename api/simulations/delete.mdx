@@ -1,0 +1,61 @@
+---
+title: "Delete a simulation — DELETE /api/v1/simulations/{id}"
+description: "Permanently delete a loan simulation and its amortization schedule. Admins and Agents can delete any simulation; Users can only delete their own."
+---
+
+Permanently removes a loan simulation record along with its complete amortization schedule. This action is irreversible — all stored calculation data for the simulation is deleted.
+
+Role-based access control is enforced:
+
+- **Admin** and **Agent** — can delete any simulation.
+- **User** — can only delete simulations whose associated client was created by that user. Attempting to delete another user's simulation returns `403 Forbidden`.
+
+<Warning>
+  Deletion is permanent. The simulation and its entire amortization schedule cannot be recovered after this operation.
+</Warning>
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the simulation to delete.
+</ParamField>
+
+## Response — 204 No Content
+
+An empty body is returned on success. The simulation and all associated amortization items are deleted.
+
+## Error responses
+
+| Status | Condition |
+|--------|-----------|
+| `401`  | Missing or invalid authentication token. |
+| `403`  | User role attempting to delete a simulation that does not belong to their clients. |
+| `404`  | No simulation with the given ID was found. |
+
+<RequestExample>
+
+```bash Delete a simulation
+curl --request DELETE \
+  --url https://api.urbania360.com/api/v1/simulations/a1b2c3d4-e5f6-7890-abcd-ef1234567890 \
+  --header 'Authorization: Bearer <token>'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```text 204
+(empty body)
+```
+
+```json 403
+{}
+```
+
+```json 404
+{
+  "message": "Simulación no encontrada"
+}
+```
+
+</ResponseExample>

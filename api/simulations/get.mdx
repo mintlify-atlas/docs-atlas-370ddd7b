@@ -1,0 +1,176 @@
+---
+title: "Get a simulation by ID — GET /api/v1/simulations/{id}"
+description: "Retrieve a full loan simulation by UUID including the complete amortization schedule. Returns 403 if a User accesses another user's simulation."
+---
+
+Returns the full detail of a single loan simulation, including all calculated financial indicators and the complete period-by-period amortization schedule.
+
+Role-based access control is enforced:
+
+- **Admin** and **Agent** — can retrieve any simulation.
+- **User** — can only retrieve simulations whose associated client was created by that user. Attempting to access another user's simulation returns `403 Forbidden`.
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the simulation to retrieve.
+</ParamField>
+
+## Response — 200 OK
+
+<ResponseField name="id" type="string">UUID of the simulation.</ResponseField>
+<ResponseField name="clientId" type="string">UUID of the associated client.</ResponseField>
+<ResponseField name="clientName" type="string">Full name of the associated client.</ResponseField>
+<ResponseField name="propertyId" type="string">UUID of the linked property, or `null`.</ResponseField>
+<ResponseField name="propertyTitle" type="string">Title of the linked property, or `null`.</ResponseField>
+
+<ResponseField name="bank" type="object">
+  Bank used for the simulation. `null` when no bank was selected.
+  <Expandable title="bank properties">
+    <ResponseField name="id" type="integer">Bank ID.</ResponseField>
+    <ResponseField name="name" type="string">Bank name.</ResponseField>
+    <ResponseField name="annualRateTea" type="number">Annual effective rate on the bank record.</ResponseField>
+    <ResponseField name="annualRateTna" type="number">Annual nominal rate on the bank record.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="principal" type="number">Loan amount.</ResponseField>
+<ResponseField name="currency" type="integer">Loan currency (`1` = PEN, `2` = USD).</ResponseField>
+<ResponseField name="rateType" type="integer">Rate type used (`1` = TEA, `2` = TNA).</ResponseField>
+<ResponseField name="tea" type="number">Effective annual rate applied, or `null`.</ResponseField>
+<ResponseField name="tna" type="number">Nominal annual rate applied, or `null`.</ResponseField>
+<ResponseField name="capitalizationPerYear" type="integer">Compounding periods per year, or `null`.</ResponseField>
+<ResponseField name="termMonths" type="integer">Loan term in months.</ResponseField>
+<ResponseField name="graceType" type="integer">Grace period type (`0` = None, `1` = Partial, `2` = Total).</ResponseField>
+<ResponseField name="graceMonths" type="integer">Number of grace period months.</ResponseField>
+<ResponseField name="startDate" type="string">Simulation start date (`YYYY-MM-DD`).</ResponseField>
+<ResponseField name="applyMiViviendaBonus" type="boolean">Whether the MiVivienda bonus was applied.</ResponseField>
+<ResponseField name="bonusAmount" type="number">Bonus amount applied (0 when bonus is disabled).</ResponseField>
+<ResponseField name="lifeInsuranceRateMonthly" type="number">Monthly life insurance rate.</ResponseField>
+<ResponseField name="riskInsuranceRateAnnual" type="number">Annual risk insurance rate.</ResponseField>
+<ResponseField name="feesMonthly" type="number">Fixed monthly fees.</ResponseField>
+<ResponseField name="tem" type="number">Effective monthly rate.</ResponseField>
+<ResponseField name="monthlyPayment" type="number">Constant monthly installment.</ResponseField>
+<ResponseField name="tcea" type="number">Annual cost effective rate (TCEA).</ResponseField>
+<ResponseField name="van" type="number">Net present value (VAN).</ResponseField>
+<ResponseField name="tir" type="number">Internal rate of return (TIR).</ResponseField>
+<ResponseField name="totalInterest" type="number">Total interest paid over the full term.</ResponseField>
+<ResponseField name="totalCost" type="number">Total loan cost including all components.</ResponseField>
+<ResponseField name="createdAtUtc" type="string">UTC creation timestamp (ISO 8601).</ResponseField>
+
+<ResponseField name="amortizationSchedule" type="array">
+  Full period-by-period amortization table (one entry per month).
+  <Expandable title="amortizationSchedule item properties">
+    <ResponseField name="period" type="integer">Period number, starting at 1.</ResponseField>
+    <ResponseField name="dueDate" type="string">Payment due date for this period (`YYYY-MM-DD`).</ResponseField>
+    <ResponseField name="openingBalance" type="number">Outstanding principal at the start of the period.</ResponseField>
+    <ResponseField name="interest" type="number">Interest component of the installment.</ResponseField>
+    <ResponseField name="principal" type="number">Principal repayment component.</ResponseField>
+    <ResponseField name="installment" type="number">Total installment (principal + interest).</ResponseField>
+    <ResponseField name="lifeInsurance" type="number">Life insurance charge this period.</ResponseField>
+    <ResponseField name="riskInsurance" type="number">Risk insurance charge this period.</ResponseField>
+    <ResponseField name="fees" type="number">Fixed fees this period.</ResponseField>
+    <ResponseField name="closingBalance" type="number">Outstanding principal at the end of the period.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Error responses
+
+| Status | Condition |
+|--------|-----------|
+| `401`  | Missing or invalid authentication token. |
+| `403`  | User role attempting to access a simulation that does not belong to their clients. |
+| `404`  | No simulation with the given ID was found. |
+
+<Warning>
+  Users who attempt to fetch a simulation owned by a different user receive a `403 Forbidden` response, not a `404`. This prevents enumeration of simulation IDs.
+</Warning>
+
+<RequestExample>
+
+```bash Get simulation by ID
+curl --request GET \
+  --url https://api.urbania360.com/api/v1/simulations/a1b2c3d4-e5f6-7890-abcd-ef1234567890 \
+  --header 'Authorization: Bearer <token>'
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200
+{
+  "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "clientId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "clientName": "María García López",
+  "propertyId": "7cb5a1d2-0a3e-4f1b-9c2d-1e4b5a6f7890",
+  "propertyTitle": "Departamento San Isidro T3",
+  "bank": {
+    "id": 2,
+    "name": "BCP",
+    "annualRateTea": 0.085,
+    "annualRateTna": 0.0817
+  },
+  "principal": 250000,
+  "currency": 1,
+  "rateType": 1,
+  "tea": 0.085,
+  "tna": null,
+  "capitalizationPerYear": null,
+  "termMonths": 240,
+  "graceType": 0,
+  "graceMonths": 0,
+  "startDate": "2026-05-01",
+  "applyMiViviendaBonus": false,
+  "bonusAmount": 0,
+  "lifeInsuranceRateMonthly": 0.0004,
+  "riskInsuranceRateAnnual": 0.0028,
+  "feesMonthly": 15.00,
+  "tem": 0.006814,
+  "monthlyPayment": 2163.48,
+  "tcea": 0.1024,
+  "van": -12340.55,
+  "tir": 0.007102,
+  "totalInterest": 269235.20,
+  "totalCost": 534523.60,
+  "createdAtUtc": "2026-04-23T14:30:00Z",
+  "amortizationSchedule": [
+    {
+      "period": 1,
+      "dueDate": "2026-06-01",
+      "openingBalance": 250000.00,
+      "interest": 1703.50,
+      "principal": 459.98,
+      "installment": 2163.48,
+      "lifeInsurance": 100.00,
+      "riskInsurance": 58.33,
+      "fees": 15.00,
+      "closingBalance": 249540.02
+    },
+    {
+      "period": 2,
+      "dueDate": "2026-07-01",
+      "openingBalance": 249540.02,
+      "interest": 1700.37,
+      "principal": 463.11,
+      "installment": 2163.48,
+      "lifeInsurance": 99.82,
+      "riskInsurance": 58.26,
+      "fees": 15.00,
+      "closingBalance": 249076.91
+    }
+  ]
+}
+```
+
+```json 403
+{}
+```
+
+```json 404
+{
+  "message": "Simulación no encontrada"
+}
+```
+
+</ResponseExample>

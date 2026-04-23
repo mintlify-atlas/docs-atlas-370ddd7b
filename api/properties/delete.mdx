@@ -1,0 +1,62 @@
+---
+title: "Delete a property — DELETE /api/v1/properties/{id}"
+description: "Permanently delete a property by ID. Requires Admin or Agent role. Returns 409 Conflict if the property has associated loan simulations."
+---
+
+Permanently removes a property from the database. This operation cannot be undone. The endpoint checks for associated loan simulations before deletion and refuses to proceed if any exist, returning `409 Conflict` to preserve referential integrity.
+
+<Warning>
+  This endpoint requires the `Admin` or `Agent` role. Requests from users with the `User` role will receive a `403 Forbidden` response.
+</Warning>
+
+<Warning>
+  Deletion is permanent. There is no soft-delete or recovery mechanism. Ensure the property has no loan simulations and that the record is no longer needed before calling this endpoint.
+</Warning>
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the property to delete.
+</ParamField>
+
+## Response
+
+Returns `204 No Content` on success — the response body is empty.
+
+Returns `404 Not Found` if no property with the given `id` exists.
+
+Returns `409 Conflict` if the property has one or more associated `LoanSimulation` records. Remove or reassign the simulations before retrying.
+
+<Note>
+  The deletion also writes an `ActivityLog` entry recording the action, the acting user, and the deleted property ID.
+</Note>
+
+<RequestExample>
+
+```bash cURL
+curl --request DELETE \
+  --url "https://api.urbania360.com/api/v1/properties/a1b2c3d4-e5f6-7890-abcd-ef1234567890" \
+  --header "Authorization: Bearer YOUR_TOKEN"
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```text 204
+(empty body)
+```
+
+```json 404
+{
+  "message": "Propiedad no encontrada"
+}
+```
+
+```json 409
+{
+  "message": "No se puede eliminar una propiedad con simulaciones asociadas"
+}
+```
+
+</ResponseExample>

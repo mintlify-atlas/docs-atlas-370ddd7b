@@ -1,0 +1,133 @@
+{
+  "projectType": "api-service",
+  "projectName": "Urbania360 API",
+  "projectDescription": "A .NET 9 REST API backend for Urbania360, a real estate financial platform that provides mortgage loan simulation, property management, client tracking, and analytics for Peruvian real estate transactions.",
+  "theme": "luma",
+  "primaryColor": "#1E6FD9",
+  "lightColor": "#4A9EFF",
+  "darkColor": "#0D4DA1",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "authentication"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/architecture",
+              "concepts/roles-and-permissions",
+              "concepts/mortgage-calculator"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/deployment",
+              "guides/database-setup",
+              "guides/seed-data"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Authentication",
+            "pages": [
+              "api/auth/register",
+              "api/auth/login"
+            ]
+          },
+          {
+            "group": "Clients",
+            "pages": [
+              "api/clients/list",
+              "api/clients/get",
+              "api/clients/create",
+              "api/clients/update",
+              "api/clients/delete"
+            ]
+          },
+          {
+            "group": "Properties",
+            "pages": [
+              "api/properties/list",
+              "api/properties/get",
+              "api/properties/create",
+              "api/properties/update",
+              "api/properties/delete"
+            ]
+          },
+          {
+            "group": "Simulations",
+            "pages": [
+              "api/simulations/create",
+              "api/simulations/list",
+              "api/simulations/get",
+              "api/simulations/delete"
+            ]
+          },
+          {
+            "group": "Banks & Reports",
+            "pages": [
+              "api/banks/overview",
+              "api/reports/overview"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "JWT-based authentication with role-based access control (Admin, Agent, User)",
+    "Mortgage loan simulation using the French amortization method with TEA/TNA rate support",
+    "MiVivienda government housing bonus integration in loan calculations",
+    "Financial indicators: TCEA, VAN, TIR, TEM calculations",
+    "Real estate property management with image support and consultation tracking",
+    "Client management with paginated search and ownership-scoped access",
+    "Bank catalog with TEA and TNA annual rates for simulation rate selection",
+    "Analytics and reporting: most consulted properties, monthly simulation stats, bank selection metrics",
+    "Activity audit logging for all create/update/delete operations",
+    "Clean Architecture with Domain, Infrastructure, and API layers"
+  ],
+  "publicApiSurface": [
+    "POST /api/v1/auth/register",
+    "POST /api/v1/auth/login",
+    "GET /api/v1/clients",
+    "GET /api/v1/clients/{id}",
+    "POST /api/v1/clients",
+    "PUT /api/v1/clients/{id}",
+    "DELETE /api/v1/clients/{id}",
+    "GET /api/v1/properties",
+    "GET /api/v1/properties/{id}",
+    "POST /api/v1/properties",
+    "PUT /api/v1/properties/{id}",
+    "DELETE /api/v1/properties/{id}",
+    "POST /api/v1/simulations",
+    "GET /api/v1/simulations",
+    "GET /api/v1/simulations/{id}",
+    "DELETE /api/v1/simulations/{id}",
+    "GET /api/v1/banks",
+    "GET /api/v1/banks/{id}",
+    "POST /api/v1/banks",
+    "PUT /api/v1/banks/{id}",
+    "DELETE /api/v1/banks/{id}",
+    "GET /api/v1/reports/summary",
+    "GET /api/v1/reports/most-consulted-properties",
+    "GET /api/v1/reports/simulations-by-month",
+    "GET /api/v1/reports/entity-selection",
+    "GET /api/v1/reports/property-consults-by-month",
+    "GET /api/v1/users",
+    "GET /api/v1/users/{id}",
+    "PUT /api/v1/users/{id}"
+  ]
+}
